@@ -37,20 +37,21 @@ local GROUP_LABEL_HEIGHT = 25
 local GROUP_SPACING = 24
 local ELEMENT_X = GROUP_X + GROUP_LABEL_X
 local ELEMENT_WIDTH = 388
-local BOTTOM_PADDING = 100
+-- Each type's x from ELEMENT_X in the legacy panel.
+local ELEMENT_OFFSETS = {checkbox = 5, textbox = -2, button = -5}
 -- The search line scrolls with the header until it docks at the top.
 local SEARCH_Y = 160
 local SEARCH_DOCKED_Y = 20
 local HEADER_HEIGHT = 200
 local HEADER_SCROLL = 140
 local HEADER_FADE_SCROLL = 110
--- A tab scrolls its section to this far below the top, under the docked search line.
-local SECTION_SCROLL_MARGIN = 112
+-- A section's tab is lit from this far above its top.
+local SECTION_ACTIVE_MARGIN = 20
 local HIGHLIGHT_FADE_SPEED = 5
 
 local SEARCH_ICON_COLOR = {1, 1, 1, 1}
 local SEARCH_TEXT_COLOR = {1, 1, 1, 1}
-local SEARCH_HINT_COLOR = {1, 1, 1, 0.65}
+local SEARCH_HINT_COLOR = {1, 1, 1, 0.7}
 local SEARCH_HINT = "Type to search!"
 
 local ELEMENT_VIEWS = {
@@ -79,6 +80,8 @@ local ELEMENT_VIEWS = {
 ---@field inner gui.View Holds the panel; offset against `clipper` while it opens.
 ---@field section_names {[osu_ui_reborn.SettingsSections.Section]: osu_ui_reborn.views.Label}
 ---@field section_y {[osu_ui_reborn.SettingsSections.Section]: number}
+---@field section_height {[osu_ui_reborn.SettingsSections.Section]: number}
+---@field tab_column gui.View
 ---@field tabs {[osu_ui_reborn.SettingsSections.Section]: osu_ui_reborn.views.settings.SettingsTab}
 ---@field group_lines {[osu_ui_reborn.SettingsSections.Group]: osu_ui_reborn.views.Rectangle}
 ---@field group_names {[osu_ui_reborn.SettingsSections.Group]: osu_ui_reborn.views.Label}
@@ -89,7 +92,7 @@ local ELEMENT_VIEWS = {
 ---@field highlight_height gui.anim.TweenValue
 ---@field highlight_alpha number
 ---@field scoped boolean The panel holds a keyboard focus scope.
----@field content_height number Height of the visible options, without an open list's overflow.
+---@field sections_height number Height of the visible sections, which is also how far they scroll.
 local SettingsOverlay = View + {}
 
 function SettingsOverlay:new()
@@ -116,12 +119,13 @@ function SettingsOverlay:new()
 	self.highlight_alpha = 0
 	self.section_names = {}
 	self.section_y = {}
+	self.section_height = {}
 	self.tabs = {}
 	self.group_lines = {}
 	self.group_names = {}
 	self.element_views = {}
 	self.visible = {}
-	self.content_height = 0
+	self.sections_height = 0
 
 	self.inner:add(Rectangle({0, 0, 0, 1})):anchorFixed(0, 0, TABS_WIDTH, 0):fillHeight(0, 0)
 	self.inner:add(Rectangle({0, 0, 0, 0.6})):anchorFixed(TABS_WIDTH, 0, PANEL_WIDTH, 0):fillHeight(0, 0)
@@ -144,12 +148,10 @@ function SettingsOverlay:new()
 		self.search_font:printf(self.search_line, 0, 0, view.width, "center")
 	end)
 
-	local tab_column = self.inner:add(View())
-	tab_column:anchorFixed(0, 0, TABS_WIDTH, #SettingsSections * SettingsTab.SIZE):setAlignmentY(0.5)
-	for i, section in ipairs(SettingsSections) do
-		local tab = tab_column:add(SettingsTab(section.icon, function() self:scrollToSection(section) end))
-		tab:setPosition(0, (i - 1) * SettingsTab.SIZE)
-		self.tabs[section] = tab
+	self.tab_column = self.inner:add(View())
+	self.tab_column:anchorFixed(0, 0, TABS_WIDTH, 0):setAlignmentY(0.5)
+	for _, section in ipairs(SettingsSections) do
+		self.tabs[section] = self.tab_column:add(SettingsTab(section.icon, function() self:scrollToSection(section) end))
 	end
 
 	self.inner:add(BackButton(Resources.getFont(20), function() self:hide() end)):setAlignment(0, 1)
@@ -191,12 +193,18 @@ end
 function SettingsOverlay:layout()
 	local visible = self.visible
 	local y = SECTIONS_Y
+	local tabs = 0
 	for _, section in ipairs(SettingsSections) do
 		local name = self.section_names[section]
+		local tab = self.tabs[section]
+		local top = y
 		name:setVisible(visible[section] == true)
-		self.tabs[section]:setAvailable(visible[section] == true)
+		-- Tabs of sections the search hides are left out and the rest close up, as in the legacy panel.
+		tab:setVisible(visible[section] == true)
 		if visible[section] then
 			name:setPosition(0, y)
+			tab:setPosition(0, tabs * SettingsTab.SIZE)
+			tabs = tabs + 1
 			self.section_y[section] = y
 			y = y + SECTION_HEADER_HEIGHT
 		end
@@ -205,7 +213,7 @@ function SettingsOverlay:layout()
 			local group_name = self.group_names[group]
 			line:setVisible(visible[group] == true)
 			group_name:setVisible(visible[group] == true)
-			local top = y
+			local group_top = y
 			if visible[group] then
 				group_name:setPosition(GROUP_X + GROUP_LABEL_X, y)
 				y = y + GROUP_LABEL_HEIGHT
@@ -214,32 +222,30 @@ function SettingsOverlay:layout()
 				local view = self.element_views[element]
 				view:setVisible(visible[element] == true)
 				if visible[element] then
-					view:setPosition(ELEMENT_X, y)
+					view:setPosition(ELEMENT_X + (ELEMENT_OFFSETS[element.type] or 0), y)
 					y = y + view:getAuthoredHeight()
 				end
 			end
 			if visible[group] then
-				line:anchorFixed(GROUP_X, top, GROUP_LINE_WIDTH, y - top)
+				line:anchorFixed(GROUP_X, group_top, GROUP_LINE_WIDTH, y - group_top)
 				y = y + GROUP_SPACING
 			end
 		end
+		self.section_height[section] = y - top
 	end
-	self.content_height = y + BOTTOM_PADDING
-	self.scroll.content:setHeight(self.content_height)
+	self.tab_column:setHeight(tabs * SettingsTab.SIZE)
+	self.sections_height = y - SECTIONS_Y
 end
 
 ---Filters the options. A search that matches nothing loses its last characters until it matches,
 ---as in osu!.
 ---@private
----@return boolean trimmed The search had to be shortened.
 function SettingsOverlay:applySearch()
 	local visible, any = SettingsSearch.filter(SettingsSections, self.search)
-	local trimmed = false
 	while not any and self.search ~= "" do
 		local offset = utf8.offset(self.search, -1) or 1
 		self.search = self.search:sub(1, offset - 1)
 		visible, any = SettingsSearch.filter(SettingsSections, self.search)
-		trimmed = true
 	end
 	self.visible = visible
 	if self.search == "" then
@@ -250,28 +256,24 @@ function SettingsOverlay:applySearch()
 		self.search_line[4] = self.search
 	end
 	self:layout()
-	return trimmed
 end
 
 ---@param text string
 function SettingsOverlay:setSearch(text)
 	if text == self.search then return end
 	self.search = text
-	if self:applySearch() then
-		self.search_view:setOffset(8, self.search_view.offset_y)
-		self.search_view:moveToX(0, 0.4, "OutElastic")
-	end
+	self:applySearch()
 	self.scroll:scrollTo(0)
 	self.hovered = nil
 	self.highlight_alpha = 0
 end
 
+---Scrolls the section's top to where the first section starts.
 ---@private
 ---@param section osu_ui_reborn.SettingsSections.Section
 function SettingsOverlay:scrollToSection(section)
-	local y = self.section_y[section]
-	if y and self.visible[section] then
-		self.scroll:scrollTo(y - SECTION_SCROLL_MARGIN)
+	if self.visible[section] then
+		self.scroll:scrollTo(self.section_y[section] - SECTIONS_Y)
 	end
 end
 
@@ -295,7 +297,7 @@ function SettingsOverlay:hide()
 	for _, view in pairs(self.element_views) do
 		if OptionDropdown * view then
 			---@cast view osu_ui_reborn.views.settings.OptionDropdown
-			view.combo:close()
+			view:close()
 		elseif OptionTextbox * view then
 			---@cast view osu_ui_reborn.views.settings.OptionTextbox
 			view:blur()
@@ -346,7 +348,7 @@ function SettingsOverlay:onKeyDown(e)
 	if key == "escape" then
 		local open_dropdown = self:findOpenDropdown()
 		if open_dropdown then
-			open_dropdown.combo:close()
+			open_dropdown:close()
 		elseif self.search ~= "" then
 			self:setSearch("")
 		else
@@ -373,7 +375,7 @@ function SettingsOverlay:findOpenDropdown()
 	for _, view in pairs(self.element_views) do
 		if view.visible and OptionDropdown * view then
 			---@cast view osu_ui_reborn.views.settings.OptionDropdown
-			if view.combo.open then return view end
+			if view.open then return view end
 		end
 	end
 end
@@ -389,8 +391,10 @@ function SettingsOverlay:findHovered(open_dropdown)
 		return
 	end
 	-- The open list covers the options below it.
-	if open_dropdown and open_dropdown.combo.popup:isMouseOver(mouse_x, mouse_y) then
-		return open_dropdown
+	if open_dropdown then
+		for _, item in ipairs(open_dropdown.items) do
+			if item:isMouseOver(mouse_x, mouse_y) then return open_dropdown end
+		end
 	end
 	for _, view in pairs(self.element_views) do
 		if view.visible and view:isMouseOver(mouse_x, mouse_y) then
@@ -440,20 +444,12 @@ function SettingsOverlay:updateHeader()
 	self.header_background:setOpacity(math.min(scroll / HEADER_FADE_SCROLL, 1))
 	self.search_view:setOffset(self.search_view.offset_x, math.max(SEARCH_DOCKED_Y, SEARCH_Y - scroll))
 
-	-- The tab of the last section whose top has scrolled past the margin is lit. The last sections
-	-- cannot scroll that far, so at the end any section whose top is in view counts.
-	local reached = scroll + SECTION_SCROLL_MARGIN + 1
-	if scroll >= self.scroll:getMaxScroll() - 1 then
-		reached = scroll + self.scroll.height
-	end
-	local active ---@type osu_ui_reborn.SettingsSections.Section?
-	for _, section in ipairs(SettingsSections) do
-		if self.visible[section] and (not active or self.section_y[section] <= reached) then
-			active = section
-		end
-	end
+	-- A tab is lit while its section's top has scrolled to where the first section starts.
+	local position = math.min(scroll, self.sections_height - SECTION_ACTIVE_MARGIN)
 	for section, tab in pairs(self.tabs) do
-		tab:setActive(section == active)
+		local top = (self.section_y[section] or 0) - SECTIONS_Y - SECTION_ACTIVE_MARGIN
+		tab:setActive(self.visible[section] == true and position >= top
+			and position <= top + self.section_height[section])
 	end
 end
 
@@ -476,14 +472,10 @@ function SettingsOverlay:update(dt)
 	self:updateHeader()
 	self:updateHighlight(dt, open_dropdown)
 
-	-- An open list near the bottom can be scrolled into view, as osu!'s overflowing dropdowns.
-	local height = self.content_height
-	if open_dropdown then
-		local combo = open_dropdown.combo
-		local rows = math.min(#combo.options, #combo.rows)
-		height = math.max(height, open_dropdown.y + combo.y + combo.height * (rows + 1) + BOTTOM_PADDING)
-	end
-	self.scroll.content:setHeight(height)
+	-- The sections scroll until the last one's end reaches where the first one starts, and further
+	-- by an open list's height, as in the legacy panel.
+	local scroll_range = self.sections_height + (open_dropdown and open_dropdown:getListHeight() or 0)
+	self.scroll.content:setHeight(scroll_range + self.scroll.height)
 end
 
 return SettingsOverlay

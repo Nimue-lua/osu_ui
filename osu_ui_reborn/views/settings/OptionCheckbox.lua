@@ -4,11 +4,12 @@ local Painter = require("gui.Painter")
 local Resources = require("osu_ui_reborn.Resources")
 
 local HEIGHT = 37
-local BOX_X = 10
-local TEXT_X = 26
+local BOX_X = 5
+local TEXT_X = 21
 local COLOR = {0.92, 0.45, 0.54, 1}
--- The box grows back from this scale after a click.
-local POP_SCALE = 0.6
+-- The legacy osu_ui draws the sprite at 0.6 of its size, and after a click grows it back from 0.1.
+local SCALE = 0.6
+local POP_SCALE = 0.1
 local POP_DURATION = 0.1
 
 ---A box and a label; the whole row toggles.
@@ -47,7 +48,7 @@ function OptionCheckbox:draw()
 	local sprite = Resources.sprites[self.element.value and "menu-checkbox-on" or "menu-checkbox-off"]
 	local w, h = sprite:getDimensions()
 	local pop = math.min(1, (love.timer.getTime() - self.click_time) / POP_DURATION)
-	local scale = POP_SCALE + (1 - POP_SCALE) * pop
+	local scale = POP_SCALE + (SCALE - POP_SCALE) * pop
 	Painter.setColorTable(COLOR)
 	sprite:draw(BOX_X, HEIGHT / 2, 0, scale, scale, w / 2, h / 2)
 

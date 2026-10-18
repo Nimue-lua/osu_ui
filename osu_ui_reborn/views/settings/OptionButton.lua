@@ -9,6 +9,9 @@ local BUTTON_HEIGHT = 34
 local DEFAULT_COLOR = {0.05, 0.52, 0.65, 1}
 -- Hovering brightens the color by this fraction.
 local HOVER_LIGHTEN = 0.3
+local SHADOW_OFFSET = 0.6
+local SHADOW_COLOR = 0.078
+local SHADOW_ALPHA = 0.64
 
 ---osu!'s rounded button, stretched to the row width.
 ---@class osu_ui_reborn.views.settings.OptionButton : gui.View
@@ -68,8 +71,14 @@ function OptionButton:draw()
 	right:draw(left_width + middle_width, y, 0, scale, scale)
 
 	local text_y = y + (BUTTON_HEIGHT - self.font:getHeight()) / 2
-	Painter.setColorRgb(0, 0, 0, 0.5)
-	self.font:printf(self.element.label, 1, text_y + 1, self.width, "center")
+	-- The legacy label shadow: four copies 0.6 pixels off each diagonal.
+	local d = SHADOW_OFFSET / self.font.scale
+	Painter.setColorRgb(SHADOW_COLOR, SHADOW_COLOR, SHADOW_COLOR, SHADOW_ALPHA)
+	for _, dx in ipairs({-d, d}) do
+		for _, dy in ipairs({-d, d}) do
+			self.font:printf(self.element.label, dx, text_y + dy, self.width, "center")
+		end
+	end
 	Painter.setColorRgb(1, 1, 1)
 	self.font:printf(self.element.label, 0, text_y, self.width, "center")
 end

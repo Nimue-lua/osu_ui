@@ -3,9 +3,6 @@ local Painter = require("gui.Painter")
 
 local Resources = require("osu_ui_reborn.Resources")
 
--- Space below the last line, so the next option does not touch the text.
-local PADDING_BOTTOM = 8
-
 ---Wrapped text, as tall as its lines.
 ---@class osu_ui_reborn.views.settings.OptionText : gui.View
 ---@operator call: osu_ui_reborn.views.settings.OptionText
@@ -20,7 +17,7 @@ function OptionText:new(element, width)
 	self.element = element
 	self.font = Resources.getFont(16)
 	local lines = #self.font:getWrap(element.label, width)
-	self:setSize(width, lines * self.font:getHeight() + PADDING_BOTTOM)
+	self:setSize(width, lines * self.font:getHeight())
 end
 
 function OptionText:draw()

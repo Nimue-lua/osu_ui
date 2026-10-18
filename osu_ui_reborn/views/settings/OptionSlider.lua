@@ -1,13 +1,12 @@
 local View = require("gui.View")
 local Painter = require("gui.Painter")
+local TweenValue = require("gui.anim.TweenValue")
 
 local Resources = require("osu_ui_reborn.Resources")
 
 local HEIGHT = 37
 local RADIUS = 8
 local LABEL_GAP = 10
--- The track stops short of the row's right edge, as in osu!.
-local RIGHT_MARGIN = 50
 local COLOR = {0.89, 0.47, 0.56}
 
 ---A label followed by a track with a ring for the thumb. The value shows in the tooltip.
@@ -17,6 +16,7 @@ local COLOR = {0.89, 0.47, 0.56}
 ---@field font osu_ui_reborn.Font
 ---@field track_x number
 ---@field track_width number
+---@field thumb gui.anim.TweenValue Drawn position of the thumb, 0 to 1; it glides to the value.
 local OptionSlider = View + {}
 
 ---@param element osu_ui_reborn.SettingsSections.Element
@@ -28,7 +28,10 @@ function OptionSlider:new(element, width)
 	self.element = element
 	self.font = Resources.getFont(16)
 	self.track_x = self.font:getWidth(element.label) + LABEL_GAP
-	self.track_width = math.max(RADIUS * 2, width - self.track_x - RIGHT_MARGIN)
+	-- The track ends where the dropdown boxes do.
+	self.track_width = math.max(RADIUS * 2, width - self.track_x)
+	self.thumb = TweenValue({duration = 0.1, easing = "outQuad"})
+	self.thumb:snap(self:getProgress())
 	self.handles_mouse_input = true
 	self.drag_axis = "horizontal"
 	self:setSize(width, HEIGHT)
@@ -47,8 +50,16 @@ function OptionSlider:nudge(direction)
 	self:setValue(self.element.value + direction * self.element.step)
 end
 
----@return string
+---@return number
+function OptionSlider:getProgress()
+	local element = self.element
+	return (element.value - element.min) / (element.max - element.min)
+end
+
+---Shown only over the track, as in the legacy osu_ui.
+---@return string?
 function OptionSlider:getTooltip()
+	if self:getLocalX(love.mouse.getPosition()) < self.track_x - RADIUS then return end
 	local format = self.element.format
 	return format and format(self.element.value) or ("%g"):format(self.element.value)
 end
@@ -95,24 +106,31 @@ function OptionSlider:onDrag(e)
 	return true
 end
 
+---@param dt number
+function OptionSlider:update(dt)
+	local progress = self:getProgress()
+	if self.thumb.target ~= progress then self.thumb:set(progress) end
+	self.thumb:update(dt)
+end
+
 function OptionSlider:draw()
 	local element = self.element
 	Painter.setColorRgb(1, 1, 1)
 	self.font:print(element.label, 0, (HEIGHT - self.font:getHeight()) / 2)
 
-	local p = (element.value - element.min) / (element.max - element.min)
-	local x = self.track_x + RADIUS + (self.track_width - RADIUS * 2) * p
+	local x = self.track_x + RADIUS + (self.track_width - RADIUS * 2) * self.thumb:get()
 	local y = HEIGHT / 2
 	local pixel = Resources.sprites.pixel
 	local track_end = self.track_x + self.track_width
 	Painter.setColorRgb(COLOR[1], COLOR[2], COLOR[3], 1)
-	pixel:draw(self.track_x, y, 0, math.max(0, x - RADIUS - self.track_x), 1)
+	-- One unit thick and centred on y, like love.graphics.line.
+	pixel:draw(self.track_x, y - 0.5, 0, math.max(0, x - RADIUS - self.track_x), 1)
 	local line_width = love.graphics.getLineWidth()
 	love.graphics.setLineWidth(1)
 	love.graphics.circle("line", x, y, RADIUS)
 	love.graphics.setLineWidth(line_width)
 	Painter.setColorRgb(COLOR[1], COLOR[2], COLOR[3], 0.6)
-	pixel:draw(x + RADIUS, y, 0, math.max(0, track_end - x - RADIUS), 1)
+	pixel:draw(x + RADIUS, y - 0.5, 0, math.max(0, track_end - x - RADIUS), 1)
 end
 
 return OptionSlider

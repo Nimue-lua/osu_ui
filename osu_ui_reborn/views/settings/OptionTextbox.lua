@@ -17,8 +17,9 @@ local TEXT_X = 2
 ---@type gui.ModifierKeys
 local NO_MODIFIERS = {control = false, shift = false, alt = false, super = false}
 
----A label above a text field. Clicking the field gives it the keyboard; Enter, Escape or a click
----elsewhere takes it away.
+---A label above a text field, as the legacy osu_ui draws it: no cursor, typing appends and
+---Backspace deletes. Clicking the field gives it the keyboard; Enter, Escape or a click elsewhere
+---takes it away.
 ---@class osu_ui_reborn.views.settings.OptionTextbox : gui.View
 ---@operator call: osu_ui_reborn.views.settings.OptionTextbox
 ---@field element osu_ui_reborn.SettingsSections.Element
@@ -81,16 +82,6 @@ function OptionTextbox:onKeyDown(e)
 		self:blur()
 	elseif key == "backspace" then
 		if model:backspace() then self:changed() end
-	elseif key == "delete" then
-		if model:delete() then self:changed() end
-	elseif key == "left" then
-		model:moveLeft()
-	elseif key == "right" then
-		model:moveRight()
-	elseif key == "home" then
-		model:moveToStart()
-	elseif key == "end" then
-		model:moveToEnd()
 	elseif key == "v" and e.control_pressed then
 		if model:insert(utf8validate(love.system.getClipboardText())) then self:changed() end
 	end
@@ -128,14 +119,9 @@ function OptionTextbox:draw()
 	local font = self.font
 	-- Long text scrolls left so its end stays visible.
 	local x = math.min(TEXT_X, BOX_WIDTH - TEXT_X - font:getWidth(text))
-	local y = BOX_Y + (BOX_HEIGHT - font:getHeight()) / 2
 	local sx, sy, sw, sh = Painter.addScissor(0, BOX_Y, BOX_WIDTH, BOX_HEIGHT)
 	Painter.setColorRgb(1, 1, 1)
-	font:print(text, x, y)
-	if focused and love.timer.getTime() % 1 < 0.5 then
-		local cursor_x = x + font:getWidth(self:getDisplayText((self.model:getSplit())))
-		Resources.sprites.pixel:draw(cursor_x, y, 0, 1, font:getHeight())
-	end
+	font:print(text, x, BOX_Y)
 	Painter.restoreScissor(sx, sy, sw, sh)
 end
 

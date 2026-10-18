@@ -1,7 +1,7 @@
 ---@class osu_ui_reborn.SettingsSections.Element
 ---@field type "checkbox"|"slider"|"dropdown"|"textbox"|"button"|"text"
 ---@field label string
----@field tooltip string?
+---@field tooltip string? Lines break only at "\n".
 ---@field value any Placeholder state until the options are connected to the config.
 ---@field min number? Slider range.
 ---@field max number?
@@ -157,8 +157,8 @@ local SettingsSections = {
 	{name = "Gameplay", icon = "\u{f10c}", groups = {
 		{name = "Screen", elements = {
 			checkbox("Gameplay letterboxing", false, "Always use the full native resolution but display gameplay in a"
-				.. " smaller centered portion of the screen. Useful to get the low latency of full screen with a smaller"
-				.. " game resolution."),
+				.. " smaller centered portion of the screen.\nUseful to get the low latency of full screen with a"
+				.. " smaller game resolution."),
 			slider("Background dim:", 0.8, 0, 1, 0.01, percent),
 		}},
 		{name = "Scroll speed", elements = {
@@ -193,8 +193,8 @@ local SettingsSections = {
 			slider("Effect:", 0.8, 0, 1, 0.01, percent),
 			slider("User Interface:", 0.5, 0, 1, 0.01, percent),
 			checkbox("Rate changes pitch", false, "Changing the speed of the music will also change its pitch."),
-			checkbox("Auto key sound", false, "Hitsounds play in perfect sync with the music, no matter how early or"
-				.. " late you press a note."),
+			checkbox("Auto key sound", false, "Hitsounds play in perfect sync with the music,\nno matter how early"
+				.. " or late you press a note."),
 			checkbox("MIDI constant volume", false),
 			checkbox("Mute game when game window is not focused", false),
 		}},
