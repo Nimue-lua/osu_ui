@@ -90,6 +90,9 @@ local SCORE_SOURCES = {
 ---@field tabs osu_ui_reborn.views.TabButton[]
 ---@field change_time number
 ---@field in_return_area boolean
+---@field error_box osu_ui_reborn.views.Rectangle
+---@field error_label osu_ui_reborn.views.Label
+---@field error_time number
 ---@field unsubscribers (fun())[]
 local SongSelect = Screen + {}
 
@@ -117,8 +120,24 @@ function SongSelect:new(ui)
 	-- Centered 64 from the right and 49 from the bottom edge.
 	logo:setAlignment(1, 1):addPosition(logo_width / 2 - 64, logo_height / 2 - 49)
 
+	self.error_box = self.root:add(Rectangle({0, 0, 0, 0.8}))
+	self.error_box:setAlignment(0.5, 0.5):setPivot(0.5, 0.5):setOpacity(0)
+	self.error_label = self.error_box:add(Label(Resources.getFont(24), "", {1, 0.6, 0.55, 1}, "center"))
+	self.error_label:anchorFill(24, 12, 24, 12)
+	self.error_time = -math.huge
+
 	self.flash = self.root:add(Rectangle({1, 1, 1, 1}))
 	self.flash:anchorFill(0, 0, 0, 0):setOpacity(0)
+end
+
+---Shows why a Chart or a score could not be loaded, for a few seconds.
+---@param err string
+function SongSelect:showError(err)
+	local text = err:match("[^\n]+") or err
+	local font = self.error_label.font
+	self.error_label:setText(text)
+	self.error_box:setSize(font:getWidth(text) + 48, font:getHeight() + 24)
+	self.error_time = love.timer.getTime()
 end
 
 ---@private
@@ -132,7 +151,7 @@ function SongSelect:createCenter()
 	self.score_list = self.root:add(ScoreList(api.scores, function() return self:getUsername() end, function(index)
 		self.ui:openScore(index)
 	end))
-	self.score_list:anchorFixed(5, 145, 385, 430)
+	self.score_list:anchorFixed(5, 145, ScoreList.VIEW_WIDTH, 430)
 
 	local scroll_bar = self.root:add(ScrollBar(self.chart_tree))
 	scroll_bar:anchorFixed(0, SCROLL_TRACK_Y, 5, SCROLL_TRACK_HEIGHT):setAlignmentX(1)
@@ -387,9 +406,10 @@ function SongSelect:back()
 	self.ui:setScreen(self.ui.main_screen)
 end
 
-function SongSelect:play()
+---@param autoplay boolean?
+function SongSelect:play(autoplay)
 	if self.ui.api.charts:canPlaySelectedChart() then
-		self.ui:loadSelectedChart(false)
+		self.ui:loadSelectedChart(autoplay or false)
 	end
 end
 
@@ -436,7 +456,8 @@ function SongSelect:receive(event, modifiers)
 		end
 		return true
 	elseif key == "return" or key == "kpenter" then
-		self:play()
+		-- Ctrl+Enter plays with autoplay, as in osu!.
+		self:play(modifiers and modifiers.control)
 		return true
 	elseif key == "f2" then
 		self:random()
@@ -455,6 +476,7 @@ function SongSelect:update(dt)
 
 	local progress = math.min(1, (love.timer.getTime() - self.change_time) * 3)
 	self.flash:setOpacity((1 - progress ^ 3) * 0.05)
+	self.error_box:setOpacity(math.min(1, math.max(0, 4 - (love.timer.getTime() - self.error_time))))
 
 	local mouse_x, mouse_y = love.mouse.getPosition()
 	local local_x, local_y = self.root.world_transform:inverseTransformPoint(mouse_x, mouse_y)

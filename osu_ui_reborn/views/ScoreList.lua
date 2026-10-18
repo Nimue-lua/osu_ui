@@ -9,12 +9,15 @@ local Resources = require("osu_ui_reborn.Resources")
 local PANEL_HEIGHT = 58
 local ROW_STEP = 53
 local PANEL_WIDTH = 385
-local SLIDE_DISTANCE = 450
-local SLIDE_DELAY = 0.08
-local SLIDE_DURATION = 1.3
-local FADE_DURATION = 0.7
-local ease_out_elastic = Easing.resolve("OutElastic")
-local ease_out_cubic = Easing.resolve("OutCubic")
+-- osu!stable's SongSelection.DisplayScorePanel: each row slides 200 (of 480) from the left with
+-- OutBack in 400 ms and fades in over 200 ms, 50 ms after the row above.
+local SLIDE_DISTANCE = 320
+local SLIDE_DELAY = 0.05
+local SLIDE_DURATION = 0.4
+local FADE_DURATION = 0.2
+local ease_out_back = Easing.resolve("OutBack")
+-- OutBack overshoots by 10% of the slide; the view is this much wider so its clip keeps the panels whole.
+local OVERSHOOT_ROOM = 40
 
 ---@class osu_ui_reborn.views.ScoreList.Item
 ---@field rank integer
@@ -137,7 +140,7 @@ end
 function ScoreList:getRowAnimation(row)
 	local t = self.age - SLIDE_DELAY * (row - 1)
 	if t <= 0 then return 0, 0 end
-	return ease_out_elastic(math.min(1, t / SLIDE_DURATION)), ease_out_cubic(math.min(1, t / FADE_DURATION))
+	return ease_out_back(math.min(1, t / SLIDE_DURATION)), math.min(1, t / FADE_DURATION)
 end
 
 ---@param dt number
@@ -167,7 +170,7 @@ function ScoreList:draw()
 		local empty = sprites["selection-norecords"]
 		local ew, eh = empty:getDimensions()
 		Painter.setColorRgb(1, 1, 1, self.empty_alpha)
-		empty:draw((self.width - ew) / 2, (self.height - eh) / 2)
+		empty:draw((PANEL_WIDTH - ew) / 2, (self.height - eh) / 2)
 	end
 
 	local scroll = self:getVisualScrollPosition()
@@ -206,5 +209,8 @@ function ScoreList:draw()
 		end
 	end
 end
+
+---Width to lay the list out with: the panels and the room their slide-in overshoots into.
+ScoreList.VIEW_WIDTH = PANEL_WIDTH + OVERSHOOT_ROOM
 
 return ScoreList

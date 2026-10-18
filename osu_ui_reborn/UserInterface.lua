@@ -3,6 +3,8 @@ local ScreenManager = require("ui.ScreenManager")
 
 local MainScreen = require("osu_ui_reborn.screens.MainScreen")
 local SongSelect = require("osu_ui_reborn.screens.SongSelect")
+local Gameplay = require("osu_ui_reborn.screens.Gameplay")
+local Result = require("osu_ui_reborn.screens.Result")
 local Resources = require("osu_ui_reborn.Resources")
 
 -- The package uses osu!'s 768-high sprite space. Values copied from
@@ -13,6 +15,11 @@ local TARGET_HEIGHT = 768
 ---@operator call: osu_ui_reborn.UserInterface
 ---@field main_screen osu_ui_reborn.screens.MainScreen
 ---@field song_select osu_ui_reborn.screens.SongSelect
+---@field gameplay osu_ui_reborn.screens.Gameplay
+---@field result osu_ui_reborn.screens.Result
+---@field autoplay boolean The play in progress was started with autoplay.
+---@field loading boolean A Chart or a score is being loaded.
+---@field rebuilding boolean The screens are being replaced: leaving them is not leaving the play.
 ---@field private prev_w number
 ---@field private prev_h number
 local UserInterface = RizuUserInterface + {}
@@ -24,6 +31,9 @@ UserInterface.display_name = "osu! UI Reborn"
 ---@param mount_path string
 function UserInterface:new(game, mount_path)
 	RizuUserInterface.new(self, game, mount_path, ScreenManager())
+	self.autoplay = false
+	self.loading = false
+	self.rebuilding = false
 end
 
 ---Beat of the previewed Chart's music, used to pulse the logo.
@@ -32,20 +42,43 @@ function UserInterface:getBeat()
 	return self.api.media:getBeat()
 end
 
----Starts the selected Chart. The package has no gameplay screens yet, so
----there is nothing to switch to.
+---Loads the selected Chart and switches to the gameplay screen. Loading stalls the frame.
 ---@param autoplay boolean
----@return boolean started
 function UserInterface:loadSelectedChart(autoplay)
-	print("[osu_ui_reborn] Starting a Chart is not implemented: the package has no gameplay screen")
-	return false
+	if self.loading then return end
+	self.loading = true
+	self.api.play:start({autoplay = autoplay}, function(ok, err)
+		self.loading = false
+		if ok then
+			self.autoplay = autoplay
+			self:setScreen(self.gameplay)
+		elseif err then
+			self.song_select:showError(err)
+		end
+	end)
 end
 
----Opens the result of a score on the selected Chart. The package has no
----result screen yet.
+---Opens the result of a score on the selected Chart.
 ---@param index integer Index into the score list.
 function UserInterface:openScore(index)
-	print("[osu_ui_reborn] Opening a score is not implemented: the package has no result screen")
+	local scores = self.api.scores
+	scores:select(index)
+	if self.loading or not scores:getSelected() then return end
+	self.loading = true
+	scores:loadSelectedResult(function(ok, err)
+		self.loading = false
+		if ok then
+			self:showResult(false)
+		elseif err then
+			self.song_select:showError(err)
+		end
+	end)
+end
+
+---@param from_play boolean The play that just ended, rather than a score from the list.
+function UserInterface:showResult(from_play)
+	self.result.from_play = from_play
+	self:setScreen(self.result)
 end
 
 function UserInterface:load()
@@ -82,9 +115,16 @@ end
 ---@param width number
 ---@param height number
 function UserInterface:rebuild(width, height)
-	local show_song_select = self.screen_manager.input_screen == self.song_select
+	local names = {"main_screen", "song_select", "gameplay", "result"}
+	local current = "main_screen"
+	for _, name in ipairs(names) do
+		if self.screen_manager.input_screen == self[name] then current = name end
+	end
+	local from_play = self.result and self.result.from_play
 	if #self.screen_manager.screen_registry > 0 then
+		self.rebuilding = true
 		self.screen_manager:unload()
+		self.rebuilding = false
 	end
 
 	local ui_scale = height / TARGET_HEIGHT
@@ -92,9 +132,12 @@ function UserInterface:rebuild(width, height)
 	self.screen_manager = ScreenManager()
 	self.main_screen = MainScreen(self)
 	self.song_select = SongSelect(self)
-	self.screen_manager:registerAll({self.main_screen, self.song_select})
+	self.gameplay = Gameplay(self)
+	self.result = Result(self)
+	self.result.from_play = from_play or false
+	self.screen_manager:registerAll({self.main_screen, self.song_select, self.gameplay, self.result})
 	self.screen_manager:resize(width, height, ui_scale)
-	self:setScreen(show_song_select and self.song_select or self.main_screen)
+	self:setScreen(self[current])
 end
 
 return UserInterface
