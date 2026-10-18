@@ -19,6 +19,7 @@ local ScoreList = require("osu_ui_reborn.views.ScoreList")
 local ScrollBar = require("osu_ui_reborn.views.ScrollBar")
 local SearchBar = require("osu_ui_reborn.views.SearchBar")
 local SelectLogo = require("osu_ui_reborn.views.SelectLogo")
+local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
 local SpriteButton = require("osu_ui_reborn.views.SpriteButton")
 local TabButton = require("osu_ui_reborn.views.TabButton")
 local Resources = require("osu_ui_reborn.Resources")
@@ -94,6 +95,7 @@ local SCORE_SOURCES = {
 ---@field error_label osu_ui_reborn.views.Label
 ---@field error_time number
 ---@field unsubscribers (fun())[]
+---@field settings_overlay osu_ui_reborn.views.SettingsOverlay
 local SongSelect = Screen + {}
 
 ---@param ui osu_ui_reborn.UserInterface
@@ -128,6 +130,8 @@ function SongSelect:new(ui)
 
 	self.flash = self.root:add(Rectangle({1, 1, 1, 1}))
 	self.flash:anchorFill(0, 0, 0, 0):setOpacity(0)
+
+	self.settings_overlay = self.root:add(SettingsOverlay())
 end
 
 ---Shows why a Chart or a score could not be loaded, for a few seconds.
@@ -178,8 +182,9 @@ function SongSelect:createBottom()
 	bottom:add(SpriteButton(Resources.sprites["selection-random"], Resources.sprites["selection-random-over"], function()
 		self:random()
 	end)):setAlignment(0, 1):addPosition(393, 0)
-	bottom:add(SpriteButton(Resources.sprites["selection-options"], Resources.sprites["selection-options-over"])):setAlignment(0, 1)
-		:addPosition(470, 0)
+	bottom:add(SpriteButton(Resources.sprites["selection-options"], Resources.sprites["selection-options-over"], function()
+		self.settings_overlay:show()
+	end)):setAlignment(0, 1):addPosition(470, 0)
 
 	local name_font = Resources.getFont(18)
 	self.username_label = bottom:add(Label(name_font, "", {1, 1, 1, 1}):setShadow(true))
@@ -433,6 +438,8 @@ end
 ---@param event {name: string, [integer]: any}
 ---@param modifiers gui.ModifierKeys?
 function SongSelect:receive(event, modifiers)
+	-- The open settings panel takes the keyboard through the views.
+	if self.settings_overlay.open then return end
 	if event.name == "textinput" then
 		if modifiers and (modifiers.control or modifiers.alt) then return end
 		self:setSearch(self.search .. event[1])

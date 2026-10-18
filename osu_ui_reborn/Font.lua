@@ -29,6 +29,14 @@ function Font:getWidth(text)
 	return self.font:getWidth(text) / self.scale
 end
 
+---@param text string
+---@param limit number Logical width to wrap in, as given to `printf`.
+---@return string[] lines
+function Font:getWrap(text, limit)
+	local _, lines = self.font:getWrap(text, limit * self.scale)
+	return lines
+end
+
 ---Where (x, y) lands in pixels, and how much the current transform scales beyond the UI scale:
 ---1 except while a view animates its own scale. Rotation is not supported.
 ---@param self osu_ui_reborn.Font

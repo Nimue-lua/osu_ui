@@ -100,8 +100,11 @@ function Resources.getFont(size, weight)
 		local fonts_path = (Path(Resources.mount_path) .. "resources") .. "fonts"
 		local pixels = math.max(1, math.floor(size * Resources.ui_scale + 0.5))
 		local main = love.graphics.newFont(tostring(fonts_path .. files[1]), pixels, "normal", 1)
-		-- Aller has no CJK glyphs.
-		main:setFallbacks(love.graphics.newFont(tostring(fonts_path .. files[2]), pixels, "normal", 1))
+		-- Aller has no CJK glyphs; FontAwesome provides the icons in its private use area.
+		main:setFallbacks(
+			love.graphics.newFont(tostring(fonts_path .. files[2]), pixels, "normal", 1),
+			love.graphics.newFont(tostring(fonts_path .. "FontAwesome.ttf"), pixels, "normal", 1)
+		)
 		font = Font(main, Resources.ui_scale)
 		Resources.fonts[key] = font
 	end

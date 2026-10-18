@@ -14,11 +14,13 @@ This initial package contains:
 - a gameplay screen: the skin's playfield and HUD, osu!'s pause screen, held retry, skip intro,
   scroll speed (F3/F4) and offset (-, =, Delete);
 - osu!'s ranking screen after a play or for a score from the list. Left/Right change the judge,
-  Up/Down count the play with another judging system.
+  Up/Down count the play with another judging system;
+- osu!'s options panel, from the main menu and song select: section tabs, search by typing, checkboxes,
+  sliders, dropdowns, text boxes and buttons. The options are placeholders that are not saved or applied.
 
 It talks to the game only through `ui.api` (see `rizu/api/`).
 
-Song select is not finished: the Mode, Mods and Options buttons do nothing yet. The ranking screen has
+Song select is not finished: the Mode and Mods buttons do nothing yet. The ranking screen has
 only osu!'s first page: no online ranking dialog, score list or mod icons.
 
 The package is discovered automatically from `userdata/pkg/osu_ui_reborn/pkg.json`. Select **osu! UI Reborn** in the game's user-interface setting.
