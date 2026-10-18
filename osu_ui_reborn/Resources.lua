@@ -1,0 +1,129 @@
+local ImageAtlasPacker = require("gui.packer.ImageAtlasPacker")
+local Path = require("Path")
+
+---@class osu_ui_reborn.Resources
+---@field atlases love.Image[]
+---@field sprites {[string]: gui.AtlasImage}
+---@field images {[string]: love.Image}
+---@field fonts {[string]: love.Font}
+---@field ui_scale number
+local Resources = {}
+
+Resources.atlases = {}
+Resources.sprites = {}
+Resources.images = {}
+Resources.fonts = {}
+Resources.ui_scale = 1
+Resources.loaded = false
+Resources.mount_path = ""
+
+---@param mount_path string
+function Resources.load(mount_path)
+	if Resources.loaded then
+		return
+	end
+
+	Resources.mount_path = mount_path
+	local resources_path = Path(mount_path) .. "resources"
+	local sprites_path = resources_path .. "sprites"
+	local image_datas = {} ---@type {[string]: love.ImageData}
+	local pixel_ratios = {} ---@type {[string]: number}
+	local pixel = love.image.newImageData(1, 1)
+	pixel:setPixel(0, 0, 1, 1, 1, 1)
+	image_datas.pixel = pixel
+	pixel_ratios.pixel = 1
+
+	for _, item in ipairs(love.filesystem.getDirectoryItems(tostring(sprites_path))) do
+		local path = sprites_path .. item
+		if path:getExtension() == "png" then
+			local file_name = assert(path:getName(true))
+			local name, ratio = file_name:match("^(.-)@(%d+)x$")
+			name = name or file_name
+			ratio = tonumber(ratio) or 1
+			-- Prefer the denser source when both name.png and name@Nx.png exist.
+			if not image_datas[name] or ratio > pixel_ratios[name] then
+				image_datas[name] = love.image.newImageData(tostring(path))
+				pixel_ratios[name] = ratio
+			end
+		end
+	end
+
+	Resources.atlases, Resources.sprites = ImageAtlasPacker():pack(image_datas, pixel_ratios)
+	Resources.images.background = love.graphics.newImage(tostring(resources_path .. "background.jpg"))
+	Resources.loaded = true
+
+	setmetatable(Resources.sprites, {
+		__index = function(_, key)
+			error(("sprite `%s` does not exist"):format(key), 2)
+		end,
+	})
+end
+
+local function releaseFonts()
+	for _, font in pairs(Resources.fonts) do
+		font:release()
+	end
+	Resources.fonts = {}
+end
+
+---@param ui_scale number
+function Resources.setUIScale(ui_scale)
+	assert(type(ui_scale) == "number" and ui_scale > 0 and ui_scale < math.huge,
+		"ui_scale must be a positive finite number")
+	if Resources.ui_scale == ui_scale then
+		return
+	end
+	Resources.ui_scale = ui_scale
+	releaseFonts()
+end
+
+---@alias osu_ui_reborn.FontWeight "regular"|"light"|"bold"
+
+local FONT_FILES = {
+	regular = {"Aller_Rg.ttf", "NotoSansJP-Regular.ttf"},
+	light = {"Aller_Lt.ttf", "NotoSansJP-Light.ttf"},
+	bold = {"Aller_Bd.ttf", "NotoSansJP-Bold.ttf"},
+}
+
+---@param size integer Logical font size
+---@param weight osu_ui_reborn.FontWeight?
+---@return love.Font
+function Resources.getFont(size, weight)
+	weight = weight or "regular"
+	local key = weight .. size
+	local font = Resources.fonts[key]
+	if not font then
+		local files = assert(FONT_FILES[weight], "unknown font weight")
+		-- `..` is right-associative: without the parentheses the two names join as plain strings.
+		local fonts_path = (Path(Resources.mount_path) .. "resources") .. "fonts"
+		font = love.graphics.newFont(tostring(fonts_path .. files[1]), size, "normal", Resources.ui_scale)
+		-- Aller has no CJK glyphs.
+		font:setFallbacks(love.graphics.newFont(tostring(fonts_path .. files[2]), size, "normal", Resources.ui_scale))
+		Resources.fonts[key] = font
+	end
+	return font
+end
+
+function Resources.unload()
+	if not Resources.loaded then
+		return
+	end
+
+	releaseFonts()
+	for _, sprite in pairs(Resources.sprites) do
+		sprite:release()
+	end
+	for _, atlas in ipairs(Resources.atlases) do
+		atlas:release()
+	end
+	for _, image in pairs(Resources.images) do
+		image:release()
+	end
+
+	Resources.atlases = {}
+	Resources.sprites = {}
+	Resources.images = {}
+	Resources.loaded = false
+end
+
+return Resources

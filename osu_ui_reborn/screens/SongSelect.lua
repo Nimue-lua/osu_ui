@@ -1,0 +1,476 @@
+local utf8 = require("utf8")
+local Screen = require("gui.Screen")
+local Background = require("ui.views.Background")
+local Image = require("ui.views.Image")
+local View = require("gui.View")
+local ChartviewFormatter = require("ui.formatters.ChartviewFormatter")
+local ModifierModel = require("sphere.models.ModifierModel")
+local Settings = require("rizu.config.Settings")
+
+local BackButton = require("osu_ui_reborn.views.BackButton")
+local ChartInfoHeader = require("osu_ui_reborn.views.ChartInfoHeader")
+local ChartTreeList = require("osu_ui_reborn.views.ChartTreeList")
+local ComboBox = require("osu_ui_reborn.views.ComboBox")
+local DiffTable = require("osu_ui_reborn.views.DiffTable")
+local Label = require("osu_ui_reborn.views.Label")
+local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
+local Rectangle = require("osu_ui_reborn.views.Rectangle")
+local ScoreList = require("osu_ui_reborn.views.ScoreList")
+local ScrollBar = require("osu_ui_reborn.views.ScrollBar")
+local SearchBar = require("osu_ui_reborn.views.SearchBar")
+local SelectLogo = require("osu_ui_reborn.views.SelectLogo")
+local SpriteButton = require("osu_ui_reborn.views.SpriteButton")
+local TabButton = require("osu_ui_reborn.views.TabButton")
+local Resources = require("osu_ui_reborn.Resources")
+
+-- Everything below is positioned in osu!'s 768-high sprite space, using the
+-- coordinates of the legacy osu_ui select screen.
+local TOP_HEIGHT = 155
+local TOP_BLOCK_HEIGHT = 82
+local BOTTOM_HEIGHT = 101
+local SLIDE_DISTANCE = 176
+local TREE_SLIDE_DISTANCE = 640
+local TABS_SPACING = 118
+-- The chart list scrolls back to the selection when the pointer returns to
+-- the left part of the screen.
+local RETURN_AREA_WIDTH = 502
+local SCROLL_TRACK_Y = 117
+local SCROLL_TRACK_HEIGHT = 561
+
+local SORT_LABELS = {
+	title = "By Title",
+	artist = "By Artist",
+	difficulty = "By Difficulty",
+	level = "By Level",
+	["notes count"] = "By Object Count",
+	duration = "By Length",
+	tempo = "By BPM",
+	modtime = "By Date Added",
+	["last played"] = "By Recently Played",
+}
+-- Sort functions that the legacy list did not offer.
+local HIDDEN_SORTS = {id = true, ["set modtime"] = true}
+
+---@type {text: string, sort: string?}[]
+local TABS = {
+	{text = "No Grouping", sort = "title"},
+	{text = "By Difficulty", sort = "difficulty"},
+	{text = "By Artist", sort = "artist"},
+	{text = "Recently Played", sort = "last played"},
+	{text = "Collections"},
+}
+
+local SCORE_SOURCES = {
+	{label = "Normalscore", value = "local"},
+	{label = "Global Ranking", value = "online"},
+}
+
+---@class osu_ui_reborn.screens.SongSelect : gui.Screen
+---@operator call: osu_ui_reborn.screens.SongSelect
+---@field ui osu_ui_reborn.UserInterface
+---@field chartview_formatter ui.formatters.ChartviewFormatter
+---@field chart_tree osu_ui_reborn.views.ChartTreeList
+---@field score_list osu_ui_reborn.views.ScoreList
+---@field top gui.View
+---@field tab_layer gui.View
+---@field username_label osu_ui_reborn.views.Label
+---@field sort_options osu_ui_reborn.views.ComboBox.Option[]
+---@field search string
+---@field bottom gui.View
+---@field dim osu_ui_reborn.views.Rectangle
+---@field flash gui.View
+---@field header osu_ui_reborn.views.ChartInfoHeader
+---@field diff_table osu_ui_reborn.views.DiffTable
+---@field search_bar osu_ui_reborn.views.SearchBar
+---@field mods_line osu_ui_reborn.views.Label
+---@field sort_combo osu_ui_reborn.views.ComboBox
+---@field group_combo osu_ui_reborn.views.ComboBox
+---@field score_source_combo osu_ui_reborn.views.ComboBox
+---@field collection_combo osu_ui_reborn.views.ComboBox
+---@field tabs osu_ui_reborn.views.TabButton[]
+---@field change_time number
+---@field in_return_area boolean
+---@field unsubscribers (fun())[]
+local SongSelect = Screen + {}
+
+---@param ui osu_ui_reborn.UserInterface
+function SongSelect:new(ui)
+	Screen.new(self)
+	self.ui = ui
+	local api = ui.api
+	self.chartview_formatter = ChartviewFormatter(api.charts:getSelectedChart(), api.settings)
+	self.change_time = -math.huge
+	self.in_return_area = false
+	self.unsubscribers = {}
+
+	self.root:add(Background(api.media)):anchorFill(0, 0, 0, 0)
+	self.dim = self.root:add(Rectangle({0, 0, 0, 0}))
+	self.dim:anchorFill(0, 0, 0, 0)
+
+	self:createCenter()
+	self:createBottom()
+	self:createTop()
+
+	-- Over everything: the logo sits on top of the bottom bar.
+	local logo = self.root:add(SelectLogo(function() self:play() end, function() return ui:getBeat() end))
+	local logo_width, logo_height = Resources.sprites.logo:getDimensions()
+	-- Centered 64 from the right and 49 from the bottom edge.
+	logo:setAlignment(1, 1):addPosition(logo_width / 2 - 64, logo_height / 2 - 49)
+
+	self.flash = self.root:add(Rectangle({1, 1, 1, 1}))
+	self.flash:anchorFill(0, 0, 0, 0):setOpacity(0)
+end
+
+---@private
+function SongSelect:createCenter()
+	local api = self.ui.api
+	self.chart_tree = self.root:add(ChartTreeList(api.charts, function() self:play() end))
+	-- osu!stable positions the tree 340 units from the right in its 480-high
+	-- space, which is 544 units in this package's 768-high coordinate space.
+	self.chart_tree:anchorFixed(0, 0, 544, 0):setAlignmentX(1):fillHeight(0, 0)
+
+	self.score_list = self.root:add(ScoreList(api.scores, function() return self:getUsername() end, function(index)
+		self.ui:openScore(index)
+	end))
+	self.score_list:anchorFixed(5, 145, 385, 430)
+
+	local scroll_bar = self.root:add(ScrollBar(self.chart_tree))
+	scroll_bar:anchorFixed(0, SCROLL_TRACK_Y, 5, SCROLL_TRACK_HEIGHT):setAlignmentX(1)
+end
+
+---@private
+function SongSelect:createBottom()
+	local bottom = self.root:add(View())
+	bottom:anchorFixed(0, 0, 0, BOTTOM_HEIGHT):fillWidth(0, 0):setAlignmentY(1)
+	self.bottom = bottom
+
+	bottom:add(Image(Resources.sprites["songselect-bottom"], "fit")):anchorFill(0, 0, 0, 0)
+	bottom:add(MouseBlocker()):anchorFill(0, 0, 0, 0)
+
+	bottom:add(BackButton(Resources.getFont(20), function() self:back() end)):setAlignment(0, 1)
+
+	local mode_icon = Resources.sprites["mode-mania-small"]
+	local mode_width, mode_height = mode_icon:getDimensions()
+	bottom:add(SpriteButton(Resources.sprites["selection-mode"], Resources.sprites["selection-mode-over"])):setAlignment(0, 1)
+		:addPosition(224, 0)
+	bottom:add(Image(mode_icon)):setAlignment(0, 1):addPosition(224 + 46 - mode_width / 2, -(56 - mode_height / 2))
+	bottom:add(SpriteButton(Resources.sprites["selection-mods"], Resources.sprites["selection-mods-over"])):setAlignment(0, 1)
+		:addPosition(316, 0)
+	bottom:add(SpriteButton(Resources.sprites["selection-random"], Resources.sprites["selection-random-over"], function()
+		self:random()
+	end)):setAlignment(0, 1):addPosition(393, 0)
+	bottom:add(SpriteButton(Resources.sprites["selection-options"], Resources.sprites["selection-options-over"])):setAlignment(0, 1)
+		:addPosition(470, 0)
+
+	local name_font = Resources.getFont(18)
+	self.username_label = bottom:add(Label(name_font, "", {1, 1, 1, 1}):setShadow(true))
+	self.username_label:setSize(300, name_font:getHeight()):setAlignment(0, 1):addPosition(624 + 6, -10)
+
+	self.diff_table = self.root:add(DiffTable())
+	self.diff_table:setAlignment(0, 1):addPosition(5, -105)
+
+	local mods_x = 104 + 290
+	local font = Resources.getFont(41)
+	self.mods_line = self.root:add(Label(font, "", {1, 1, 1, 0.75}))
+	self.mods_line:setSize(500, font:getHeight()):setAlignment(0, 0):addPosition(mods_x, 633)
+end
+
+---@private
+function SongSelect:createTop()
+	local api = self.ui.api
+	local top = self.root:add(View())
+	top:anchorFixed(0, 0, 0, TOP_HEIGHT):fillWidth(0, 0)
+	self.top = top
+
+	top:add(Image(Resources.sprites["songselect-top"], "fit")):anchorFill(0, 0, 0, 0)
+	top:add(MouseBlocker()):anchorFixed(0, 0, 0, TOP_BLOCK_HEIGHT):fillWidth(0, 0)
+
+	self.header = top:add(ChartInfoHeader())
+	self.header:anchorFixed(0, 0, 500, 100)
+
+	-- Tabs: the right-most one is the first and overlaps the ones to its left.
+	-- They have their own layer so the active tab can come forward without
+	-- covering the combo lists.
+	self.tab_layer = top:add(View())
+	self.tab_layer:anchorFill(0, 0, 0, 0)
+	self.tabs = {}
+	for i, definition in ipairs(TABS) do
+		local tab = TabButton(definition.text, Resources.getFont(13), function() self:selectTab(i) end)
+		tab:setAlignment(1, 0):addPosition(-15 - TABS_SPACING * (i - 1), 54)
+		self.tabs[i] = tab
+	end
+	for i = #TABS, 1, -1 do
+		self.tab_layer:add(self.tabs[i])
+	end
+
+	local search_bar = top:add(SearchBar())
+	search_bar:anchorFixed(0, 82, 364, 35):setAlignmentX(1)
+	self.search_bar = search_bar
+	self.search = api.charts:getSearch()
+	search_bar:setText(self.search)
+
+	top:add(Image(Resources.sprites["rank-forum"])):setPosition(330, 117)
+
+	-- The combos are added last so their lists open above the other controls.
+	local combo_font = Resources.getFont(17)
+	self.score_source_combo = top:add(ComboBox(combo_font, {0.08, 0.51, 0.7, 1}, {0.08, 0.51, 0.7, 1}, function(option)
+		api.scores:setSource(option.value)
+	end):setBoxSize(307, 29))
+	self.score_source_combo:setPosition(8, 118)
+	self.score_source_combo:setOptions(SCORE_SOURCES, api.scores:getSource())
+
+	local label_font = Resources.getFont(29, "light")
+	local sort_combo_right = 16
+	local sort_label_right = sort_combo_right + 191 + 7
+	top:add(Label(label_font, "Sort", {0.68, 0.82, 0.54, 1}, "right")):setAlignment(1, 0):addPosition(-sort_label_right, 24)
+	local group_combo_right = sort_label_right + label_font:getWidth("Sort") + 18
+	local group_label_right = group_combo_right + 191 + 6
+	top:add(Label(label_font, "Group", {0.57, 0.76, 0.9, 1}, "right")):setAlignment(1, 0):addPosition(-group_label_right, 24)
+
+	local sort_options = {}
+	for _, name in ipairs(api.charts:getSortNames()) do
+		if not HIDDEN_SORTS[name] then
+			sort_options[#sort_options + 1] = {label = SORT_LABELS[name] or name, value = name}
+		end
+	end
+	self.sort_options = sort_options
+	self.sort_combo = top:add(ComboBox(combo_font, {0.68, 0.82, 0.54, 1}, {0.68, 0.82, 0.54, 1}, function(option)
+		api.charts:setSort(option.value)
+		self:syncSort()
+	end):setBoxSize(191, 28))
+	self.sort_combo:setAlignment(1, 0):addPosition(-sort_combo_right, 30)
+
+	self.group_combo = top:add(ComboBox(combo_font, {0.57, 0.76, 0.9, 1}, {0.57, 0.76, 0.9, 1}, function(option)
+		api.charts:setLocationsInCollections(option.value)
+	end):setBoxSize(191, 28))
+	self.group_combo:setAlignment(1, 0):addPosition(-group_combo_right, 30)
+	self.group_combo:setOptions({
+		{label = "By Games", value = true},
+		{label = "By Folders", value = false},
+	}, api.charts:getLocationsInCollections())
+
+	-- Collection name in the top right corner; clicking it opens the list.
+	self.collection_combo = top:add(ComboBox(Resources.getFont(23, "light"), {0, 0, 0, 0}, {0, 0, 0, 0}, function(option)
+		api.charts:selectCollection(option.value)
+	end):setBoxSize(300, 30):setFlat(true))
+	self.collection_combo:setAlignment(1, 0):addPosition(-15, 0)
+end
+
+---@return string
+function SongSelect:getUsername()
+	return self.ui.api.online:getUsername() or "Guest"
+end
+
+---Selects what the legacy tabs stood for: a sort function, or the collection list.
+---@private
+---@param index integer
+function SongSelect:selectTab(index)
+	local sort = TABS[index].sort
+	if sort then
+		self.ui.api.charts:setSort(sort)
+		self:syncSort()
+	else
+		self.collection_combo:toggle()
+	end
+end
+
+---Updates the sort combo and the tabs from the current sort function.
+---@private
+function SongSelect:syncSort()
+	local current = self.ui.api.charts:getSort()
+	self.sort_combo:setOptions(self.sort_options, current)
+	local active
+	for i, definition in ipairs(TABS) do
+		self.tabs[i]:setActive(definition.sort == current)
+		if definition.sort == current then active = self.tabs[i] end
+	end
+	-- The active tab is drawn in front of its neighbours.
+	if active then
+		self.tab_layer:move(active, #self.tab_layer.children)
+	end
+end
+
+---@private
+function SongSelect:syncCollections()
+	local charts = self.ui.api.charts
+	local collections = charts:getCollections()
+	if not collections[1] then return end
+	local options = {} ---@type osu_ui_reborn.views.ComboBox.Option[]
+	for i, collection in ipairs(collections) do
+		options[i] = {label = i == 1 and "All songs" or collection.label, value = collection}
+	end
+	self.collection_combo:setOptions(options, charts:getSelectedCollection())
+end
+
+---@private
+function SongSelect:syncModsLine()
+	local play = self.ui.api.play
+	local mods = ModifierModel:getString(play:getMutators())
+	local rate = play:getRate()
+	if rate ~= 1 then
+		mods = ("%gx %s"):format(rate, mods)
+	end
+	self.mods_line:setText(mods)
+end
+
+---@private
+---@param chart rizu.api.Chart?
+function SongSelect:bindChartview(chart)
+	-- The selected Chart is first announced as a row that is not loaded yet.
+	if not chart or not chart.hash then return end
+	local formatter = self.chartview_formatter
+	local rate = self.ui.api.play:getRate()
+	formatter:setChartview(chart)
+	formatter:setTimeRate(rate)
+	self.header:bind(formatter)
+	self.diff_table:bind(formatter, rate)
+	self:syncModsLine()
+end
+
+function SongSelect:enter()
+	local api = self.ui.api
+	self.unsubscribers = {
+		api.charts:on("selection_changed", function(chart)
+			self:bindChartview(chart)
+			self.change_time = love.timer.getTime()
+		end),
+		api.scores:on("scores_changed", function(loading)
+			self.score_list:setLoading(loading)
+			if not loading then
+				self.score_list:reload()
+			end
+		end),
+		api.play:on("rate_changed", function() self:bindChartview(api.charts:getSelectedChart()) end),
+		api.play:on("mods_changed", function() self:syncModsLine() end),
+		api.charts:on("collections_changed", function() self:syncCollections() end),
+		api.online:on("account_changed", function() self.username_label:setText(self:getUsername()) end),
+	}
+
+	love.keyboard.setTextInput(true)
+	love.keyboard.setKeyRepeat(true)
+
+	self.search = api.charts:getSearch()
+	self.search_bar:setText(self.search)
+	self.username_label:setText(self:getUsername())
+	self.chart_tree:prepareForEnter()
+	api.charts:announceSelection()
+	api.scores:refresh()
+	self.score_list:reload()
+	self:bindChartview(api.charts:getSelectedChart())
+	self:syncSort()
+	self:syncCollections()
+
+	self.root:setOpacity(0):fadeIn(0.7, "OutCubic")
+	self.top:setOffset(0, -SLIDE_DISTANCE):moveTo(0, 0, 0.7, "OutCubic")
+	self.bottom:setOffset(0, SLIDE_DISTANCE):moveTo(0, 0, 0.7, "OutCubic")
+	self.chart_tree:setOffset(TREE_SLIDE_DISTANCE, 0):moveTo(0, 0, 0.7, "OutCubic")
+	self.score_list:restartAnimation()
+end
+
+function SongSelect:exit()
+	for _, unsubscribe in ipairs(self.unsubscribers) do
+		unsubscribe()
+	end
+	self.unsubscribers = {}
+	return Screen.exit(self)
+end
+
+function SongSelect:unload()
+	if self.unsubscribers[1] then
+		self:exit()
+	end
+	Screen.unload(self)
+end
+
+function SongSelect:back()
+	self:setSearch("")
+	self.ui:setScreen(self.ui.main_screen)
+end
+
+function SongSelect:play()
+	if self.ui.api.charts:canPlaySelectedChart() then
+		self.ui:loadSelectedChart(false)
+	end
+end
+
+function SongSelect:random()
+	local charts = self.ui.api.charts
+	if love.keyboard.isDown("lshift", "rshift") then
+		charts:undoRandomSet()
+	else
+		charts:selectRandomSet()
+	end
+end
+
+---@param text string
+function SongSelect:setSearch(text)
+	if text == self.search then return end
+	self.search = text
+	self.search_bar:setText(text)
+	self.ui.api.charts:setSearch(text)
+end
+
+---@param event {name: string, [integer]: any}
+---@param modifiers gui.ModifierKeys?
+function SongSelect:receive(event, modifiers)
+	if event.name == "textinput" then
+		if modifiers and (modifiers.control or modifiers.alt) then return end
+		self:setSearch(self.search .. event[1])
+		return true
+	elseif event.name ~= "keypressed" then
+		return
+	end
+
+	local key = event[1]
+	if key == "escape" then
+		if self.search == "" then
+			self:back()
+		else
+			self:setSearch("")
+		end
+		return true
+	elseif key == "backspace" then
+		local offset = utf8.offset(self.search, -1)
+		if offset then
+			self:setSearch(self.search:sub(1, offset - 1))
+		end
+		return true
+	elseif key == "return" or key == "kpenter" then
+		self:play()
+		return true
+	elseif key == "f2" then
+		self:random()
+		return true
+	elseif key == "f6" or key == "f7" then
+		self.ui.api.play:changeRate(key == "f6" and -1 or 1)
+		return true
+	end
+end
+
+---@param dt number
+function SongSelect:update(dt)
+	Screen.update(self, dt)
+
+	self.dim.color[4] = self.ui.api.settings:getNumber(Settings.keys.graphics.dim_select)
+
+	local progress = math.min(1, (love.timer.getTime() - self.change_time) * 3)
+	self.flash:setOpacity((1 - progress ^ 3) * 0.05)
+
+	local mouse_x, mouse_y = love.mouse.getPosition()
+	local local_x, local_y = self.root.world_transform:inverseTransformPoint(mouse_x, mouse_y)
+	local in_return_area = local_x >= 0 and local_x < RETURN_AREA_WIDTH
+	if in_return_area and not self.in_return_area then
+		self.chart_tree:focusSelectedChart()
+	end
+	self.in_return_area = in_return_area
+
+	-- Holding the right button over the list scrubs through it.
+	local tree = self.chart_tree
+	if tree.mouse_over and love.mouse.isDown(2) then
+		local fraction = math.min(math.max((local_y - SCROLL_TRACK_Y) / SCROLL_TRACK_HEIGHT, 0), 1)
+		tree:stopScrollMotion()
+		tree:scrollTo(tree:getMaxScroll() * fraction)
+	end
+end
+
+return SongSelect

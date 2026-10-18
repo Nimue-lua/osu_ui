@@ -1,0 +1,10 @@
+{
+    "name": "osu_ui_reborn",
+    "display_name": "osu! UI Reborn",
+    "desc": "A gui-based rewrite of the osu! user interface",
+    "creator": "Thetan",
+    "version": 1,
+    "types": {
+        "ui": "osu_ui_reborn.UserInterface"
+    }
+}

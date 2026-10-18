@@ -1,0 +1,73 @@
+local Screen = require("gui.Screen")
+
+local ButtonContainer = require("osu_ui_reborn.views.ButtonContainer")
+local Copyright = require("osu_ui_reborn.views.Copyright")
+local CoverImage = require("osu_ui_reborn.views.CoverImage")
+local Logo = require("osu_ui_reborn.views.Logo")
+local MenuBars = require("osu_ui_reborn.views.MenuBars")
+local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
+local Resources = require("osu_ui_reborn.Resources")
+
+---@class osu_ui_reborn.screens.MainScreen : gui.Screen
+---@operator call: osu_ui_reborn.screens.MainScreen
+---@field ui osu_ui_reborn.UserInterface
+---@field logo osu_ui_reborn.views.Logo
+---@field buttons osu_ui_reborn.views.ButtonContainer
+---@field menu "closed"|"first"|"second"
+---@field settings_overlay osu_ui_reborn.views.SettingsOverlay
+local MainScreen = Screen + {}
+
+---@param ui osu_ui_reborn.UserInterface
+function MainScreen:new(ui)
+	Screen.new(self)
+	self.ui = ui
+
+	self.root:add(CoverImage(Resources.images.background)):anchorFill(0, 0, 0, 0)
+	self.root:add(MenuBars()):anchorFill(0, 0, 0, 0)
+
+	self.menu = "closed"
+	self.buttons = self.root:add(ButtonContainer({
+		freeplay = function() self:openSongSelect() end,
+		multiplayer = function() end,
+		edit = function() end,
+		options = function() self.settings_overlay:show() end,
+		exit = function() love.event.quit() end,
+		menu_changed = function(menu) self.menu = menu end,
+	}))
+	self.logo = self.root:add(Logo(function()
+		self:advanceMenu()
+	end, function()
+		return self.ui:getBeat()
+	end, function()
+		local chart = self.ui.api.charts:getSelectedChart()
+		return chart and chart.tempo
+	end))
+
+	-- Stable places this at (2, 2) in its 480-high coordinate space.
+	self.root:add(Copyright()):setAlignment(0, 1):addPosition(3.2, -3.2)
+	-- Last so the settings panel draws and receives input above the main menu.
+	self.settings_overlay = self.root:add(SettingsOverlay())
+end
+
+function MainScreen:advanceMenu()
+	if self.menu == "closed" then
+		self.menu = "first"
+		self.logo:setMenuOpen(true)
+		self.buttons:setOpen(true)
+	elseif self.menu == "first" then
+		self.menu = "second"
+		self.buttons:showSecondMenu()
+	else
+		self:openSongSelect()
+	end
+end
+
+function MainScreen:openSongSelect()
+	self.ui:setScreen(self.ui.song_select, true)
+end
+
+function MainScreen:enter()
+	self.root:setOpacity(0):fadeIn(0.4, "OutQuint")
+end
+
+return MainScreen
