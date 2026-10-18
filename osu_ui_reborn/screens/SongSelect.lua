@@ -298,7 +298,7 @@ end
 function SongSelect:syncSort()
 	local current = self.ui.api.charts:getSort()
 	self.sort_combo:setOptions(self.sort_options, current)
-	local active
+	local active ---@type osu_ui_reborn.views.TabButton?
 	for i, definition in ipairs(TABS) do
 		self.tabs[i]:setActive(definition.sort == current)
 		if definition.sort == current then active = self.tabs[i] end

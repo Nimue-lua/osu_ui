@@ -12,12 +12,12 @@ local ACTIVE = {187 / 255, 17 / 255, 119 / 255}
 
 ---@class osu_ui_reborn.views.BackButton : gui.View
 ---@operator call: osu_ui_reborn.views.BackButton
----@field font love.Font
+---@field font osu_ui_reborn.Font
 ---@field on_click fun()
 ---@field hover gui.anim.TweenValue
 local BackButton = View + {}
 
----@param font love.Font
+---@param font osu_ui_reborn.Font
 ---@param on_click fun()
 function BackButton:new(font, on_click)
 	View.new(self)
@@ -78,9 +78,9 @@ function BackButton:draw()
 	local text_x = 40 + 34 * p
 	local text_y = (CONTENT_HEIGHT - self.font:getHeight()) / 2
 	Painter.setColorRgb(0, 0, 0, 0.5)
-	love.graphics.print("back", self.font, text_x + 1, text_y + 1)
+	self.font:print("back", text_x + 1, text_y + 1)
 	Painter.setColorRgb(1, 1, 1)
-	love.graphics.print("back", self.font, text_x, text_y)
+	self.font:print("back", text_x, text_y)
 end
 
 return BackButton

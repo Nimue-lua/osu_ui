@@ -11,7 +11,7 @@ local PADDING = 12
 ---@class osu_ui_reborn.views.SearchBar : gui.View
 ---@operator call: osu_ui_reborn.views.SearchBar
 ---@field text string
----@field font love.Font
+---@field font osu_ui_reborn.Font
 ---@field formatted table
 local SearchBar = View + {}
 
@@ -35,7 +35,7 @@ function SearchBar:draw()
 	Painter.setColorRgb(1, 1, 1)
 	-- Right aligned; clipping keeps the end of long searches visible.
 	local x = self.width - PADDING - self.font:getWidth("Search: " .. self.formatted[4])
-	love.graphics.print(self.formatted, self.font, x, (self.height - self.font:getHeight()) / 2)
+	self.font:print(self.formatted, x, (self.height - self.font:getHeight()) / 2)
 end
 
 return SearchBar

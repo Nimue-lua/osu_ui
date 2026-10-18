@@ -67,7 +67,7 @@ function HitGraph:draw()
 		Painter.setColorRgb(0, 0, 0, 0.5)
 		love.graphics.rectangle("fill", NAME_X, NAME_Y, width, NAME_HEIGHT, 5, 5)
 		Painter.setColorRgb(1, 1, 1)
-		love.graphics.print(self.judge_name, self.font, NAME_X + 5, NAME_Y + (NAME_HEIGHT - self.font:getHeight()) / 2)
+		self.font:print(self.judge_name, NAME_X + 5, NAME_Y + (NAME_HEIGHT - self.font:getHeight()) / 2)
 	end
 end
 

@@ -1,11 +1,12 @@
 local ImageAtlasPacker = require("gui.packer.ImageAtlasPacker")
 local Path = require("Path")
+local Font = require("osu_ui_reborn.Font")
 
 ---@class osu_ui_reborn.Resources
 ---@field atlases love.Image[]
 ---@field sprites {[string]: gui.AtlasImage}
 ---@field images {[string]: love.Image}
----@field fonts {[string]: love.Font}
+---@field fonts {[string]: osu_ui_reborn.Font}
 ---@field ui_scale number
 local Resources = {}
 
@@ -85,9 +86,10 @@ local FONT_FILES = {
 	bold = {"Aller_Bd.ttf", "NotoSansJP-Bold.ttf"},
 }
 
+---Rasterised at the size it has on screen: `size` times the UI scale, in whole pixels.
 ---@param size integer Logical font size
 ---@param weight osu_ui_reborn.FontWeight?
----@return love.Font
+---@return osu_ui_reborn.Font
 function Resources.getFont(size, weight)
 	weight = weight or "regular"
 	local key = weight .. size
@@ -96,9 +98,11 @@ function Resources.getFont(size, weight)
 		local files = assert(FONT_FILES[weight], "unknown font weight")
 		-- `..` is right-associative: without the parentheses the two names join as plain strings.
 		local fonts_path = (Path(Resources.mount_path) .. "resources") .. "fonts"
-		font = love.graphics.newFont(tostring(fonts_path .. files[1]), size, "normal", Resources.ui_scale)
+		local pixels = math.max(1, math.floor(size * Resources.ui_scale + 0.5))
+		local main = love.graphics.newFont(tostring(fonts_path .. files[1]), pixels, "normal", 1)
 		-- Aller has no CJK glyphs.
-		font:setFallbacks(love.graphics.newFont(tostring(fonts_path .. files[2]), size, "normal", Resources.ui_scale))
+		main:setFallbacks(love.graphics.newFont(tostring(fonts_path .. files[2]), pixels, "normal", 1))
+		font = Font(main, Resources.ui_scale)
 		Resources.fonts[key] = font
 	end
 	return font

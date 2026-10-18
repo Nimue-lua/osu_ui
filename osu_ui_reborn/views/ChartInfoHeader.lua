@@ -74,7 +74,7 @@ function ChartInfoHeader:draw()
 
 	for i, line in ipairs(self.lines) do
 		Painter.setColorRgb(1, 1, 1, math.min(1, self.age / FADE_TIMES[i]))
-		love.graphics.print(line, self.fonts[i], self.xs[i], self.ys[i])
+		self.fonts[i]:print(line, self.xs[i], self.ys[i])
 	end
 end
 

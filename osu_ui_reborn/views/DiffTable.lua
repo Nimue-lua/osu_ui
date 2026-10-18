@@ -85,22 +85,22 @@ function DiffTable:draw()
 	local height = self.height
 
 	Painter.setColorTable(self.msd_color)
-	love.graphics.printf(("%05.2f"):format(self.msd_visual), self.msd_font, WIDTH - 90, (height - self.msd_font:getHeight()) / 2, 90, "center")
+	self.msd_font:printf(("%05.2f"):format(self.msd_visual), WIDTH - 90, (height - self.msd_font:getHeight()) / 2, 90, "center")
 
 	local pattern_width = WIDTH - 100
 	Painter.setColorRgb(1, 1, 1, alpha)
 	if self.second_pattern then
-		love.graphics.printf(self.first_pattern, big, 0, height / 2 - 11 - big:getHeight() / 2, pattern_width, "right")
-		love.graphics.printf(self.second_pattern, small, 0, height / 2 + 11 - small:getHeight() / 2, pattern_width, "right")
+		big:printf(self.first_pattern, 0, height / 2 - 11 - big:getHeight() / 2, pattern_width, "right")
+		small:printf(self.second_pattern, 0, height / 2 + 11 - small:getHeight() / 2, pattern_width, "right")
 	else
-		love.graphics.printf(self.first_pattern, big, 0, (height - big:getHeight()) / 2, pattern_width, "right")
+		big:printf(self.first_pattern, 0, (height - big:getHeight()) / 2, pattern_width, "right")
 	end
 
 	Painter.setColorRgb(self.ln_color[1], self.ln_color[2], self.ln_color[3], alpha)
-	love.graphics.print(self.ln_percent, big, 15, height / 2 - 11 - big:getHeight() / 2)
+	big:print(self.ln_percent, 15, height / 2 - 11 - big:getHeight() / 2)
 	Painter.setColorRgb(1, 1, 1, alpha)
-	love.graphics.print("% LN", big, 15 + big:getWidth(self.ln_percent), height / 2 - 11 - big:getHeight() / 2)
-	love.graphics.print(self.format_level, big, 15, height / 2 + 11 - big:getHeight() / 2)
+	big:print("% LN", 15 + big:getWidth(self.ln_percent), height / 2 - 11 - big:getHeight() / 2)
+	big:print(self.format_level, 15, height / 2 + 11 - big:getHeight() / 2)
 end
 
 return DiffTable

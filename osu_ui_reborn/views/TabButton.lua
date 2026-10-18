@@ -9,7 +9,7 @@ local WIDTH = 143
 ---@class osu_ui_reborn.views.TabButton : gui.View
 ---@operator call: osu_ui_reborn.views.TabButton
 ---@field text string
----@field font love.Font
+---@field font osu_ui_reborn.Font
 ---@field active boolean
 ---@field on_click fun()
 local TabButton = View + {}
@@ -17,7 +17,7 @@ local TabButton = View + {}
 TabButton.WIDTH = WIDTH
 
 ---@param text string
----@param font love.Font
+---@param font osu_ui_reborn.Font
 ---@param on_click fun()
 function TabButton:new(text, font, on_click)
 	View.new(self)
@@ -54,7 +54,7 @@ function TabButton:draw()
 	else
 		Painter.setColorRgb(1, 1, 1)
 	end
-	love.graphics.printf(self.text, self.font, 0, (self.height - self.font:getHeight()) / 2, WIDTH, "center")
+	self.font:printf(self.text, 0, (self.height - self.font:getHeight()) / 2, WIDTH, "center")
 end
 
 return TabButton

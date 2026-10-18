@@ -151,7 +151,7 @@ end
 function Result:changeJudge(offset)
 	local timings = self.ui.api.result:getJudging().timings
 	local range = timings and JUDGE_VALUES[timings.name]
-	if not range then return end
+	if not timings or not range then return end
 	local value = math.min(math.max(math.floor(timings.data + 0.5) + offset, range[1]), range[2])
 	if value ~= timings.data then
 		self:rescore(timings.name, value)

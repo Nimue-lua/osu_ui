@@ -58,6 +58,15 @@ local function getJudge(values, slot)
 	if slot < #judges then return judges[slot] end
 end
 
+---Fills in the animation state of an element.
+---@param fields table
+---@return osu_ui_reborn.views.RankingPanel.Element
+local function newElement(fields)
+	fields.from, fields.to, fields.start, fields.duration = 0, 0, 0, 0
+	fields.alpha, fields.shown = 0, false
+	return fields
+end
+
 ---@param x number
 ---@param y number
 ---@param sprite string
@@ -65,10 +74,10 @@ end
 ---@param step integer
 ---@return osu_ui_reborn.views.RankingPanel.Element
 local function judge(x, y, sprite, slot, step)
-	return {
+	return newElement({
 		x = x, y = y, sprite = sprite, sprite_scale = 0.5, format = "%dx", delay = STEP_DELAY * step,
 		get = function(values) return getJudge(values, slot) end,
-	}
+	})
 end
 
 function RankingPanel:new()
@@ -83,23 +92,18 @@ function RankingPanel:new()
 		judge(384, 352, "mania-hit100", 4, 4),
 		judge(64, 448, "mania-hit50", 5, 5),
 		judge(384, 448, "mania-hit0", 6, 6),
-		{
+		newElement({
 			x = 8, y = 480, sprite = "ranking-maxcombo", sprite_scale = 1, corner = true,
 			value_x = -40, value_y = 553.5, format = "%dx", delay = STEP_DELAY * 7,
 			get = function(values) return values.combo end,
-		},
-		{
+		}),
+		newElement({
 			x = 291.2, y = 480, sprite = "ranking-accuracy", sprite_scale = 1, corner = true,
 			value_x = 246.5, value_y = 553.5, format = "%0.2f%%", delay = STEP_DELAY * 8,
 			get = function(values) return values.accuracy * 100 end,
-		},
+		}),
 	}
-	self.score = {x = SCORE_X, y = SCORE_Y, delay = 0, sprite_scale = 1, format = "%07d"}
-	for _, element in ipairs(self.elements) do
-		element.from, element.to, element.start, element.duration = 0, 0, 0, 0
-		element.alpha, element.shown = 0, false
-	end
-	self.score.from, self.score.to, self.score.start, self.score.duration = 0, 0, 0, 0
+	self.score = newElement({x = SCORE_X, y = SCORE_Y, delay = 0, sprite_scale = 1, format = "%07d"})
 end
 
 ---@param values osu_ui_reborn.views.RankingPanel.Values
@@ -178,7 +182,7 @@ function RankingPanel:draw()
 		local age = self.time - self.enter_time - element.delay
 		local pop = math.min(math.max(age / POP_TIME, 0), 1)
 		if element.alpha > 0.001 and pop > 0 then
-			local sprite = Resources.sprites[element.sprite]
+			local sprite = Resources.sprites[assert(element.sprite)]
 			local image_pop = ease_in(pop)
 			local scale = 1 + (element.sprite_scale - 1) * image_pop
 			Painter.setColorRgb(1, 1, 1, image_pop * element.alpha)

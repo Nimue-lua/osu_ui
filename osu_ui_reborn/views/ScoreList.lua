@@ -193,19 +193,19 @@ function ScoreList:draw()
 			Painter.setColorRgb(0.1, 0.1, 0.1, alpha)
 			sprites.pixel:draw(x + 6, y + 10, 0, 46, 46)
 			Painter.setColorRgb(1, 1, 1, alpha)
-			love.graphics.printf(tostring(item.rank), self.rank_font, x + 6, y + 10 + (46 - self.rank_font:getHeight()) / 2,
+			self.rank_font:printf(tostring(item.rank), x + 6, y + 10 + (46 - self.rank_font:getHeight()) / 2,
 				46, "center")
 
 			local grade = sprites["ranking-" .. item.grade .. "-small"]
 			local gw, gh = grade:getDimensions()
 			grade:draw(x + 73 - gw / 2, y + 32 - gh / 2)
 
-			love.graphics.print(item.username, self.name_font, x + 96, y + 9)
-			love.graphics.print(item.score_line, self.score_font, x + 96, y + 33)
+			self.name_font:print(item.username, x + 96, y + 9)
+			self.score_font:print(item.score_line, x + 96, y + 33)
 			local right = x
-			love.graphics.printf(item.mods, self.small_font, right, y + 8, 375, "right")
-			love.graphics.printf(item.accuracy, self.small_font, right, y + 23, 375, "right")
-			love.graphics.printf(item.improvement, self.small_font, right, y + 38, 375, "right")
+			self.small_font:printf(item.mods, right, y + 8, 375, "right")
+			self.small_font:printf(item.accuracy, right, y + 23, 375, "right")
+			self.small_font:printf(item.improvement, right, y + 38, 375, "right")
 		end
 	end
 end

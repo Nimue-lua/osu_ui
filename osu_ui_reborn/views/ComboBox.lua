@@ -52,7 +52,7 @@ function Row:draw()
 	Painter.setColorRgb(color[1] * hover, color[2] * hover, color[3] * hover, 0.95)
 	Resources.sprites.pixel:draw(0, 0, 0, self.width, self.height)
 	Painter.setColorRgb(1, 1, 1)
-	love.graphics.printf(self.option.label, combo.font, TEXT_X, (self.height - combo.font:getHeight()) / 2,
+	combo.font:printf(self.option.label, TEXT_X, (self.height - combo.font:getHeight()) / 2,
 		self.width - TEXT_X * 2, "left")
 end
 
@@ -60,7 +60,7 @@ end
 ---options below it.
 ---@class osu_ui_reborn.views.ComboBox : gui.View
 ---@operator call: osu_ui_reborn.views.ComboBox
----@field font love.Font
+---@field font osu_ui_reborn.Font
 ---@field text string
 ---@field options osu_ui_reborn.views.ComboBox.Option[]
 ---@field border_color gui.Color
@@ -75,7 +75,7 @@ end
 ---@field flat boolean Draw only the right-aligned text, without a box.
 local ComboBox = View + {}
 
----@param font love.Font
+---@param font osu_ui_reborn.Font
 ---@param border_color gui.Color
 ---@param hover_color gui.Color
 ---@param on_select fun(option: osu_ui_reborn.views.ComboBox.Option)
@@ -239,7 +239,7 @@ function ComboBox:draw()
 	local hover = self.hover:get()
 	if self.flat then
 		Painter.setColorRgb(1, 1, 1, 0.5 + 0.3 * hover)
-		love.graphics.printf(self.text, self.font, 0, (self.height - self.font:getHeight()) / 2, self.width, "right")
+		self.font:printf(self.text, 0, (self.height - self.font:getHeight()) / 2, self.width, "right")
 		return
 	end
 	local color = self.hover_color
@@ -255,7 +255,7 @@ function ComboBox:draw()
 	sprite:draw(self.width - border, 0, 0, border, self.height)
 
 	Painter.setColorRgb(1, 1, 1)
-	love.graphics.printf(self.text, self.font, TEXT_X, (self.height - self.font:getHeight()) / 2,
+	self.font:printf(self.text, TEXT_X, (self.height - self.font:getHeight()) / 2,
 		self.width - TEXT_X - 24, "left")
 	local arrow = Resources.sprites["dropdown-arrow"]
 	local aw, ah = arrow:getDimensions()

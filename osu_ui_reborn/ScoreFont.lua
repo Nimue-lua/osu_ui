@@ -30,7 +30,7 @@ end
 local function layout(text, constant, overlap)
 	overlap = overlap or 0
 	local digit_width = Resources.sprites["score-5"]:getWidth()
-	local positions = {}
+	local positions = {} ---@type number[]
 	local x = 0
 	for i = 1, #text do
 		local char = text:sub(i, i)

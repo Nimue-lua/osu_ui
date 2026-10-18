@@ -243,10 +243,14 @@ function ChartTreeList:openSet(set_count, expanded, chart_count)
 	if old_expanded and closing and old_expanded <= set_count then
 		self.panels[old_expanded] = copyPanel(closing)
 	end
-	if opening then
+	if opening and expanded then
 		-- The clicked panel becomes the Chart that gets selected and stays visible; the others fade in.
-		local leader = self.pick_chart == "last" and chart_count or self.pick_chart and 1
-			or math.min(math.max(self.charts:getSelectedChartIndex(), 1), chart_count)
+		local leader = math.min(math.max(self.charts:getSelectedChartIndex(), 1), chart_count)
+		if self.pick_chart == "last" then
+			leader = chart_count
+		elseif self.pick_chart then
+			leader = 1
+		end
 		self.panels[expanded] = nil
 		for j = 1, chart_count do
 			local panel = copyPanel(opening)
@@ -516,13 +520,12 @@ function ChartTreeList:drawPanel(row, panel, scroll)
 	local item = self:getItem(row)
 	if item and item.loaded ~= false then
 		setTextColor(panel, alpha)
-		love.graphics.print(item.title or "", self.title_font, x + 55, y + 5)
-		love.graphics.print(("%s // %s"):format(item.artist or "", item.creator or ""), self.info_font, x + 55, y + 27)
+		self.title_font:print(item.title or "", x + 55, y + 5)
+		self.info_font:print(("%s // %s"):format(item.artist or "", item.creator or ""), x + 55, y + 27)
 		if row.kind == "chart" then
 			local scale = 0.8
 			self.mode_sprite:draw(x + 20, y + 7, 0, scale, scale)
-			love.graphics.print(("%s (%s)"):format(item.name or "", Format.inputMode(item.inputmode)),
-				self.info_font, x + 55, y + 45)
+			self.info_font:print(("%s (%s)"):format(item.name or "", Format.inputMode(item.inputmode)), x + 55, y + 45)
 			self:drawStars(item, panel, x + 57 + STAR_SPACING / 2, y + 74, alpha)
 		end
 	end

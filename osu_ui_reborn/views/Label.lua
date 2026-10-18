@@ -6,13 +6,13 @@ local Painter = require("gui.Painter")
 ---@class osu_ui_reborn.views.Label : gui.View
 ---@operator call: osu_ui_reborn.views.Label
 ---@field text string
----@field font love.Font
+---@field font osu_ui_reborn.Font
 ---@field color gui.Color
 ---@field align "left"|"center"|"right"
 ---@field shadow boolean
 local Label = View + {}
 
----@param font love.Font
+---@param font osu_ui_reborn.Font
 ---@param text string?
 ---@param color gui.Color?
 ---@param align ("left"|"center"|"right")?
@@ -63,10 +63,10 @@ function Label:draw()
 	end
 	if self.shadow then
 		Painter.setColorRgb(0, 0, 0, 0.5 * (self.color[4] or 1))
-		love.graphics.printf(self.text, self.font, x + 1, 1, limit, self.align)
+		self.font:printf(self.text, x + 1, 1, limit, self.align)
 	end
 	Painter.setColorTable(self.color)
-	love.graphics.printf(self.text, self.font, x, 0, limit, self.align)
+	self.font:printf(self.text, x, 0, limit, self.align)
 end
 
 return Label
