@@ -30,7 +30,9 @@ This initial package contains:
 
 It talks to the game only through `ui.api` (see `rizu/api/`).
 
-Song select is not finished: the Mode and Mods buttons do nothing yet. The ranking screen has
-only osu!'s first page: no online ranking dialog, score list or mod icons.
+Song select is not finished: the Mode and Mods buttons do nothing yet. The ranking screen
+plays osu!stable's entrance in (judge cascade, scrambling score, grade pop and flash) on
+every entry, keeps the ranking dialog's background sprites on its scrollable second page
+(wheel or drag; the dialog's info is not there yet) and has no mod icons.
 
 The package is discovered automatically from `userdata/pkg/osu_ui_reborn/pkg.json`. Select **osu! UI Reborn** in the game's user-interface setting.

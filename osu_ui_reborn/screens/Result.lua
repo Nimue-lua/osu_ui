@@ -1,4 +1,7 @@
 local Screen = require("gui.Screen")
+local Painter = require("gui.Painter")
+local ScrollView = require("gui.ScrollView")
+local View = require("gui.View")
 local Background = require("ui.views.Background")
 local Image = require("ui.views.Image")
 local ScoreSystemFormatter = require("ui.formatters.ScoreSystemFormatter")
@@ -20,6 +23,18 @@ local GRAPH_X, GRAPH_Y = 256, 608
 local GRADE_RIGHT, GRADE_Y = 192, 320
 local RETRY_Y, REPLAY_Y = 576, 672
 local TITLE_RIGHT = 32
+-- osu!stable's scrollable page (Ranking.Initialize): the content is one screen
+-- plus the ranking dialog below it, 840 units of its 480-high space times 1.6.
+-- For now the dialog is only its background sprites; the info goes there later.
+local CONTENT_HEIGHT = 1344
+local DIALOG_Y = 768
+local DIALOG_SCALE = 1.6
+local DIALOG_COLOR = {1, 1, 1, 220 / 255}
+-- osu!stable's additive white flash after the grade pops in: alpha 0.5 fading
+-- out over 1.4 s, starting 1 s after the grade (FLASH_DELAY when it starts at 3 s).
+local FLASH_DELAY = 4
+local FLASH_TIME = 1.4
+local FLASH_ALPHA = 0.5
 
 -- Values a judging system takes when counted again, and the one it starts at: min, max, default.
 local JUDGE_VALUES = {
@@ -30,11 +45,20 @@ local JUDGE_VALUES = {
 
 ---osu!'s ranking screen for the last play or a score opened from song select.
 ---Left and Right change the judge (OD, J, rank), Up and Down count the play with another system.
+---Space, Enter or a click skips the entrance animation.
 ---@class osu_ui_reborn.screens.Result : gui.Screen
 ---@operator call: osu_ui_reborn.screens.Result
 ---@field ui osu_ui_reborn.UserInterface
 ---@field from_play boolean The last play is shown, not a score from the list.
 ---@field busy boolean A retry or replay is loading.
+---@field content gui.View The scrolling page: the ranking above, the dialog sprites below.
+---@field scroll gui.ScrollView
+---@field flash gui.View
+---@field retry_button osu_ui_reborn.views.ImageButton
+---@field replay_button osu_ui_reborn.views.ImageButton
+---@field time number
+---@field enter_time number When the entrance began, -inf when finished or skipped.
+---@field flash_delay number Seconds from entering until the white flash starts.
 local Result = Screen + {}
 
 ---@param ui osu_ui_reborn.UserInterface
@@ -43,41 +67,80 @@ function Result:new(ui)
 	self.ui = ui
 	self.from_play = false
 	self.busy = false
+	self.time = 0
+	self.enter_time = -math.huge
+	self.flash_delay = FLASH_DELAY
 
 	self.root:add(Background(ui.api.media)):anchorFill(0, 0, 0, 0)
 	self.dim = self.root:add(Rectangle({0, 0, 0, 0}))
 	self.dim:anchorFill(0, 0, 0, 0)
 
-	self.grade = self.root:add(RankingGrade())
+	self.content = View()
+	self.content:anchorFixed(0, 0, 0, CONTENT_HEIGHT):fillWidth(0, 0)
+	self.scroll = self.root:add(ScrollView(self.content)):anchorFill(0, 0, 0, 0)
+
+	self.grade = self.content:add(RankingGrade())
 	self.grade:setAlignment(1, 0):addPosition(-GRADE_RIGHT, GRADE_Y)
-	self.panel = self.root:add(RankingPanel())
+	self.panel = self.content:add(RankingPanel())
 	self.panel:anchorFill(0, 0, 0, 0)
-	self.hit_graph = self.root:add(HitGraph())
+	self.hit_graph = self.content:add(HitGraph())
 	self.hit_graph:setPosition(GRAPH_X, GRAPH_Y)
 
+	---@param sprite string
+	---@param y number
+	---@param on_click fun()
+	---@return osu_ui_reborn.views.ImageButton
 	local function addSideButton(sprite, y, on_click)
-		local button = self.root:add(ImageButton(Resources.sprites[sprite], on_click, {alpha = 0.5, hover_lighten = 0.3}))
-		button:setAlignment(1, 0):setPivot(1, 0.5):addPosition(0, y)
+		local button = self.content:add(ImageButton(Resources.sprites[sprite], on_click, {alpha = 0.5, hover_lighten = 0.3}))
+		-- osu!'s buttons are centred on their row (Origins.CentreRight): the row is the centre, not the top.
+		button:setAlignment(1, 0):setPivot(1, 0.5):addPosition(0, y - button:getAuthoredHeight() / 2)
+		return button
 	end
-	addSideButton("pause-retry", RETRY_Y, function() self:play(ui.api.result.retry) end)
-	addSideButton("pause-replay", REPLAY_Y, function() self:play(ui.api.result.watch) end)
+	self.retry_button = addSideButton("pause-retry", RETRY_Y, function() self:play(ui.api.result.retry) end)
+	self.replay_button = addSideButton("pause-replay", REPLAY_Y, function() self:play(ui.api.result.watch) end)
 
 	self:createHeader()
+	self:createDialog()
+	-- Fixed, not scrolling, as osu!'s back button and white flash sit above the page.
+	self.flash = self.root:add(View()):anchorFill(0, 0, 0, 0):setOpacity(0)
+	self.flash:setDraw(function()
+		love.graphics.setBlendMode("add")
+		Painter.setColorRgb(1, 1, 1, 1)
+		Resources.sprites.pixel:draw(0, 0, 0, self.flash.width, self.flash.height)
+		love.graphics.setBlendMode("alpha")
+	end)
 	self.root:add(BackButton(Resources.getFont(20), function() self:back() end)):setAlignment(0, 1)
 	self.root:setOpacity(0)
 end
 
 ---@private
 function Result:createHeader()
-	self.root:add(Rectangle({0, 0, 0, 0.8})):anchorFixed(0, 0, 0, HEADER_HEIGHT):fillWidth(0, 0)
-	self.chart_name = self.root:add(Label(Resources.getFont(30, "light"), ""))
+	self.content:add(Rectangle({0, 0, 0, 0.8})):anchorFixed(0, 0, 0, HEADER_HEIGHT):fillWidth(0, 0)
+	self.chart_name = self.content:add(Label(Resources.getFont(30, "light"), ""))
 	self.chart_name:setPosition(5, 0)
-	self.chart_source = self.root:add(Label(Resources.getFont(22), ""))
+	self.chart_source = self.content:add(Label(Resources.getFont(22), ""))
 	self.chart_source:setPosition(5, 33)
-	self.play_info = self.root:add(Label(Resources.getFont(22), ""))
+	self.play_info = self.content:add(Label(Resources.getFont(22), ""))
 	self.play_info:setPosition(5, 54)
-	local title = self.root:add(Image(Resources.sprites["ranking-title"]))
+	local title = self.content:add(Image(Resources.sprites["ranking-title"]))
 	title:setAlignment(1, 0):setPivot(1, 0):addPosition(-TITLE_RIGHT, 0)
+end
+
+---The ranking dialog's background below the fold: left and right caps with the
+---one-pixel middle stretched between them, as in osu!stable's RankingDialog.
+---@private
+function Result:createDialog()
+	local left_sprite = Resources.sprites["ranking-dialog-left"]
+	local left_w, left_h = left_sprite:getDimensions()
+	self.content:add(Image(left_sprite, "fit", DIALOG_COLOR)):anchorFixed(0, DIALOG_Y, left_w * DIALOG_SCALE, left_h * DIALOG_SCALE)
+
+	local right_sprite = Resources.sprites["ranking-dialog-right"]
+	local right_w, right_h = right_sprite:getDimensions()
+	self.content:add(Image(right_sprite, "fit", DIALOG_COLOR))
+		:anchorFixed(0, DIALOG_Y, right_w * DIALOG_SCALE, right_h * DIALOG_SCALE):setAlignmentX(1)
+
+	self.content:add(Image(Resources.sprites["ranking-dialog-middle"], "fit", DIALOG_COLOR))
+		:anchorFixed(0, DIALOG_Y, 0, left_h * DIALOG_SCALE):fillWidth(left_w * DIALOG_SCALE, right_w * DIALOG_SCALE)
 end
 
 ---@private
@@ -99,7 +162,7 @@ function Result:bindHeader()
 end
 
 ---@private
----@param animate boolean Count up and pop in, or move from the values shown, after a rescore.
+---@param animate boolean Play the entrance, or show the final values at once.
 ---@param rescored boolean?
 function Result:bindScore(animate, rescored)
 	local result = self.ui.api.result
@@ -124,11 +187,32 @@ function Result:bindScore(animate, rescored)
 
 	local judging = result:getJudging()
 	local formatter = ScoreSystemFormatter(judging --[[@as rizu.ScoreSystem]])
-	self.grade:setGrade(Grade.get(judging.timings and judging.timings.name, accuracy), rescored or false)
+	local grade = Grade.get(judging.timings and judging.timings.name, accuracy)
+	if rescored then
+		self.grade:setGrade(grade, true)
+		self.grade:finishEntrance()
+	elseif animate then
+		self.grade:setGrade(grade, false)
+		self.grade:beginEntrance(self.panel.grade_delay)
+		self.flash_delay = self.panel.grade_delay + 1
+	else
+		self.grade:setGrade(grade, false)
+		self.grade:finishEntrance()
+	end
 	local early, late = result:getHitWindow()
 	self.hit_graph:bind(result:getHits(), early, late, function(judge)
 		return formatter:getJudgeColor(judge)
-	end, formatter:getName())
+	end, formatter:getName(), animate and not rescored)
+end
+
+---Skips the entrance animation, as osu!'s Progress does on click, Space or Enter.
+---@private
+function Result:finishEntrance()
+	self.panel:finishEntrance()
+	self.grade:finishEntrance()
+	self.hit_graph:finishEntrance()
+	self.enter_time = -math.huge
+	self.flash:setOpacity(0)
 end
 
 ---Counts the play again with `system`, keeping the osu!mania score version.
@@ -193,7 +277,7 @@ function Result:play(load)
 			ui.autoplay = false
 			ui:setScreen(ui.gameplay)
 		elseif err then
-			self:enter()
+			self:enter(false)
 			print("[osu_ui_reborn] Loading the play failed: " .. err)
 		end
 	end)
@@ -204,14 +288,18 @@ function Result:back()
 	self.ui:setScreen(self.ui.song_select, true)
 end
 
-function Result:enter()
+---@param animate boolean? Play osu!stable's entrance in, as after a play. False snaps to the end.
+function Result:enter(animate)
 	local api = self.ui.api
 	-- Gameplay stops the preview; this brings back the selected Chart's audio and background.
 	api.media:startPreview()
 	self.dim.color[4] = api.settings:getNumber(Settings.keys.graphics.dim_result)
 	self:bindHeader()
-	self:bindScore(self.from_play)
-	self.root:clearTransforms():setOffset(0, 0):fadeIn(0.5, "OutQuad")
+	self:bindScore(animate ~= false)
+	self.scroll:scrollTo(0, true)
+	self.enter_time = animate ~= false and self.time or -math.huge
+	self.flash:setOpacity(0)
+	self.root:clearTransforms():setOffset(0, 0):setOpacity(1)
 end
 
 function Result:exit()
@@ -221,12 +309,27 @@ function Result:exit()
 	return true
 end
 
+---@param dt number
+function Result:update(dt)
+	Screen.update(self, dt)
+	self.time = self.time + dt
+	local age = self.time - self.enter_time - self.flash_delay
+	local alpha = age >= 0 and age < FLASH_TIME and FLASH_ALPHA * (1 - age / FLASH_TIME) or 0
+	self.flash:setOpacity(alpha)
+end
+
 ---@param event {name: string, [integer]: any}
 function Result:receive(event)
+	if event.name == "mousepressed" then
+		self:finishEntrance()
+		return
+	end
 	if event.name ~= "keypressed" then return end
 	local key = event[1]
 	if key == "escape" then
 		self:back()
+	elseif key == "space" or key == "return" or key == "kpenter" then
+		self:finishEntrance()
 	elseif key == "left" or key == "right" then
 		self:changeJudge(key == "left" and -1 or 1)
 	elseif key == "up" or key == "down" then
