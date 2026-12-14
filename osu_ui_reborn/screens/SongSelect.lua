@@ -557,7 +557,7 @@ function SongSelect:update(dt)
 	if tree.mouse_over and love.mouse.isDown(2) then
 		local fraction = math.min(math.max((local_y - SCROLL_TRACK_Y) / SCROLL_TRACK_HEIGHT, 0), 1)
 		tree:stopScrollMotion()
-		tree:scrollTo(tree:getMaxScroll() * fraction)
+		tree:scrollTo(tree:getMaxScroll() * fraction, true)
 	end
 end
 

@@ -139,6 +139,42 @@ function test.tree_fades_out_and_back(t)
 end
 
 ---@param t testing.T
+function test.chart_tree_wheel_matches_stable(t)
+	local manager, ui, main, select = setup()
+	local tree = select.chart_tree
+	manager:setScreen(select)
+	step(manager, 1)
+	local before = tree.scroll_current
+
+	-- One notch from rest: stable adds 0.4 (480-space px/ms) at decay 0.994/ms,
+	-- which glides 0.4 / -ln(0.994) = 66.5 stable px = 106 of ours.
+	tree:onScroll({direction_y = -1})
+	t:aeq(tree.scroll_v, 0.4, 0.001)
+	t:aeq(tree.scroll_decay, 0.994, 0.0001)
+	step(manager, 1)
+	t:aeq(tree.scroll_current - before, 106, 8, "one notch glides about 1.4 rows")
+	t:eq(tree.scroll_v, 0, "velocity died out")
+
+	-- Repeated notches accelerate: each adds 0.4 * (1 + min(|v| / 2, 5)).
+	local before = tree.scroll_current
+	for _ = 1, 10 do
+		tree:onScroll({direction_y = -1})
+	end
+	t:assert(tree.scroll_v > 10, "wheel flicks build velocity")
+	step(manager, 1.5)
+	local travelled = tree.scroll_current - before
+	t:assert(travelled > 2000, "flick travelled far: " .. travelled)
+
+	-- Wheeling back up decelerates and returns towards the top.
+	for _ = 1, 10 do
+		tree:onScroll({direction_y = 1})
+	end
+	step(manager, 1.5)
+	t:assert(tree.scroll_current < travelled, "wheeled back up")
+	t:assert(tree.scroll_current >= 0, "clamped at the top")
+end
+
+---@param t testing.T
 function test.select_background_dim_flash_and_reveal(t)
 	local manager, ui, main, select = setup()
 	manager:setScreen(select)

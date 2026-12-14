@@ -26,6 +26,14 @@ local FOCUS_TOP = FOCUS_Y - PANEL_CENTER
 local FRAME_TIME = 1 / 60
 local X_DECAY = 0.95
 local Y_DECAY = 0.875
+-- Scroll velocity, as BeatmapTreeManager models it: distance is the integral
+-- of a velocity decaying by a per-millisecond factor nearest the target.
+-- Velocities here are in stable's 480-high space (multiply by 1.6 for ours).
+local UNIT = 768 / 480
+local WHEEL_DECAY = 0.994
+local THROWING_DECAY = 0.996
+local FOCUS_DECAY = 0.99
+local WHEEL_IMPULSE = 0.4
 local FLASH_TIME = 1
 local FLASH_AMOUNT = 0.3
 local COLOR_RATE = 10
@@ -88,6 +96,8 @@ local STAR_LAMP = {0.99, 0.98, 0.44}
 ---@field list_fade_out_age number
 ---@field snap_pending boolean
 ---@field pick_chart "first"|"last"|nil Which Chart to select once the newly selected set opens.
+---@field scroll_v number Scroll velocity in stable units (480-space px/ms).
+---@field scroll_decay number Per-millisecond velocity decay.
 ---@field unsubscribers (fun())[]
 local ChartTreeList = VirtualizedList + {}
 
@@ -108,6 +118,8 @@ function ChartTreeList:new(charts, on_play)
 	self.list_fading_out = false
 	self.list_fade_out_age = 0
 	self.snap_pending = true
+	self.scroll_v = 0
+	self.scroll_decay = THROWING_DECAY
 	self.handles_keyboard_input = true
 	self.item_height = ROW_STEP
 	self.panel_sprite = Resources.sprites["menu-button-background"]
@@ -182,13 +194,81 @@ function ChartTreeList:getFocusTop()
 	return assert(p:getRow(set_index + chart_index - 1)).top
 end
 
+---@param position number In this view's units.
+---@param immediate boolean?
+function ChartTreeList:scrollTo(position, immediate)
+	position = self:clampScroll(position)
+	if immediate then
+		self.scroll_v = 0
+		self.scroll_decay = THROWING_DECAY
+		self.scroll_current = position
+		self.scroll_target = position
+		self.overscroll = 0
+	else
+		self:scrollToPosition(position, FOCUS_DECAY)
+	end
+end
+
+---Scrolls so the camera glides to position: picks the velocity whose
+---exponential decay travels exactly the remaining distance, as stable's
+---ScrollToPosition does (dist = -v / ln(decay)).
+---@private
+---@param position number In this view's units.
+---@param decay number Per-millisecond velocity decay.
+function ChartTreeList:scrollToPosition(position, decay)
+	self.scroll_decay = decay
+	self.scroll_v = -(self:clampScroll(position) - self.scroll_current) / UNIT * math.log(decay)
+	self.scroll_target = self:clampScroll(position)
+end
+
+function ChartTreeList:stopScrollMotion()
+	VirtualizedList.stopScrollMotion(self)
+	self.scroll_v = 0
+	self.scroll_decay = THROWING_DECAY
+end
+
+---@param e gui.ScrollEvent
+---@return boolean handled
+function ChartTreeList:onScroll(e)
+	-- Stable's wheel: each notch adds to the velocity, more the faster it
+	-- already spins, so flicking the wheel accelerates through the list.
+	local impulse = WHEEL_IMPULSE * (1 + math.min(math.abs(self.scroll_v) / 2, 5))
+	self.scroll_v = self.scroll_v - e.direction_y * impulse
+	self.scroll_decay = WHEEL_DECAY
+	return true
+end
+
+---@param e gui.DragStartEvent
+---@return boolean? handled
+function ChartTreeList:onDragStart(e)
+	local handled = VirtualizedList.onDragStart(self, e)
+	-- Immediately stop scrolling as soon as dragging starts.
+	self.scroll_v = 0
+	return handled
+end
+
+---@param e gui.DragEndEvent
+---@return boolean? handled
+function ChartTreeList:onDragEnd(e)
+	local handled = VirtualizedList.onDragEnd(self, e)
+	-- Hand the fling over to the velocity model: stable converts the drag
+	-- speed and decays it harder the slower the throw was.
+	local v = self.scroll_velocity / (1000 * UNIT)
+	self.scroll_v = v
+	self.scroll_decay = v == 0 and 0.5 or math.max(0.5, THROWING_DECAY - 0.002 / math.abs(v))
+	return handled
+end
+
 ---Scrolls the selected Chart to the focus line.
 ---@param immediate boolean?
 function ChartTreeList:focusSelectedChart(immediate)
 	local top = self:getFocusTop()
 	if top and not self.drag_active then
-		self:stopScrollMotion()
-		self:scrollTo(top, immediate)
+		if immediate then
+			self:scrollTo(top, true)
+		else
+			self:scrollToPosition(top, FOCUS_DECAY)
+		end
 	end
 end
 
@@ -313,7 +393,29 @@ end
 
 ---@param dt number
 function ChartTreeList:update(dt)
-	VirtualizedList.update(self, dt)
+	-- Scroll integration (stable's UpdateScrollPosition), replacing
+	-- VirtualizedList's target-chasing. Dragging still sets scroll_current
+	-- directly through VirtualizedList's drag handling.
+	local max_scroll = self:getMaxScroll()
+	self.scroll_current = math.min(math.max(self.scroll_current, 0), max_scroll)
+	if not self.drag_active then
+		local previous_v = self.scroll_v
+		self.scroll_v = self.scroll_v * self.scroll_decay ^ (dt * 1000)
+		local distance = previous_v ~= self.scroll_v
+			and (self.scroll_v - previous_v) / math.log(self.scroll_decay) or previous_v
+		if math.abs(self.scroll_v) < 0.01 then
+			self.scroll_v = 0
+			self.scroll_decay = THROWING_DECAY
+		end
+		self.scroll_current = math.min(math.max(self.scroll_current + distance * UNIT, 0), max_scroll)
+	end
+	self.scroll_target = self.scroll_current
+	if not self.drag_active and self.overscroll ~= 0 then
+		self.overscroll = self.overscroll * math.exp(-VirtualizedList.OVERSCROLL_RECOVERY_DECAY * dt)
+		if math.abs(self.overscroll) < VirtualizedList.OVERSCROLL_EPSILON then
+			self.overscroll = 0
+		end
+	end
 
 	local charts = self.charts
 	local p = self.projection
