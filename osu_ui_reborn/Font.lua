@@ -23,17 +23,32 @@ function Font:getHeight()
 	return self.font:getHeight() / self.scale
 end
 
+-- U+FFFD crashes LÖVE's HarfBuzz shaping with fallback fonts (segfault in
+-- computeGlyphPositions) on corrupted chart metadata. Show "?" instead.
+---@param text string|table
+---@return string|table
+local function sanitize(text)
+	if type(text) == "string" then
+		return (text:gsub("\xEF\xBF\xBD", "?"))
+	end
+	local copy = {}
+	for i, part in ipairs(text) do
+		copy[i] = type(part) == "string" and (part:gsub("\xEF\xBF\xBD", "?")) or part
+	end
+	return copy
+end
+
 ---@param text string
 ---@return number
 function Font:getWidth(text)
-	return self.font:getWidth(text) / self.scale
+	return self.font:getWidth(sanitize(text)) / self.scale
 end
 
 ---@param text string
 ---@param limit number Logical width to wrap in, as given to `printf`.
 ---@return string[] lines
 function Font:getWrap(text, limit)
-	local _, lines = self.font:getWrap(text, limit * self.scale)
+	local _, lines = self.font:getWrap(sanitize(text), limit * self.scale)
 	return lines
 end
 
@@ -62,7 +77,7 @@ function Font:print(text, x, y)
 	local px, py, scale = toPixels(self, x, y)
 	lg.push()
 	lg.origin()
-	lg.print(text, self.font, px, py, 0, scale, scale)
+	lg.print(sanitize(text), self.font, px, py, 0, scale, scale)
 	lg.pop()
 end
 
@@ -75,7 +90,7 @@ function Font:printf(text, x, y, limit, align)
 	local px, py, scale = toPixels(self, x, y)
 	lg.push()
 	lg.origin()
-	lg.printf(text, self.font, px, py, limit * self.scale, align, 0, scale, scale)
+	lg.printf(sanitize(text), self.font, px, py, limit * self.scale, align, 0, scale, scale)
 	lg.pop()
 end
 
