@@ -1,7 +1,5 @@
 local View = require("gui.View")
 local Painter = require("gui.Painter")
-local Color = require("ui.Color")
-local MsdFormatter = require("ui.formatters.MsdFormatter")
 
 local Resources = require("osu_ui_reborn.Resources")
 
@@ -10,12 +8,13 @@ local DECAY = 0.69
 local FRAME_TIME = 1 / 60
 local FADE_TIME = 0.7
 
----The MSD overview under the chart list: overall MSD, the two strongest
----patterns, the long note ratio and the chart format.
+---Difficulty, patterns, long note ratio and format for the selected chart.
 ---@class osu_ui_reborn.views.DiffTable : gui.View
 ---@operator call: osu_ui_reborn.views.DiffTable
----@field msd number
----@field msd_visual number
+---@field difficulty number?
+---@field difficulty_visual number
+---@field difficulty_postfix string
+---@field difficulty_color gui.Color
 ---@field first_pattern string
 ---@field second_pattern string?
 ---@field ln_percent string
@@ -26,34 +25,36 @@ local DiffTable = View + {}
 
 function DiffTable:new()
 	View.new(self)
-	self.msd = 0
-	self.msd_visual = 0
+	self.difficulty_visual = 0
+	self.difficulty_postfix = ""
 	self.first_pattern = "NO PATTERNS"
 	self.second_pattern = nil
 	self.ln_percent = "0"
 	self.ln_color = {1, 1, 1, 1}
 	self.format_level = ""
 	self.age = FADE_TIME
-	self.msd_color = {1, 1, 1, 1}
-	self.msd_font = Resources.getFont(32)
+	self.difficulty_color = {1, 1, 1, 1}
+	self.difficulty_font = Resources.getFont(32)
 	self.big_font = Resources.getFont(20)
 	self.small_font = Resources.getFont(16)
+	self.postfix_font = Resources.getFont(11)
 	local _, height = Resources.sprites["menu-button-background"]:getDimensions()
 	self:setSize(WIDTH, height * 0.555)
 end
 
 ---@param cvf ui.formatters.ChartviewFormatter
----@param time_rate number
-function DiffTable:bind(cvf, time_rate)
-	local chartview = cvf.chartview
-	self.msd = 0
-	if chartview.msd_diff_data and chartview.msd_diff_rates then
-		local overall = MsdFormatter(chartview.msd_diff_data, chartview.msd_diff_rates):getOverall(time_rate)
-		self.msd = overall == overall and overall or 0
-	end
-	local patterns = cvf:getPatterns()
-	self.first_pattern = (patterns.top_full or "No patterns"):upper()
-	self.second_pattern = patterns.second_full and patterns.second_full:upper() or nil
+---@param chart_patterns rizu.library.ChartPatterns?
+function DiffTable:bind(cvf, chart_patterns)
+	local difficulty = cvf:getDifficulty()
+	self.difficulty = tonumber(difficulty.value)
+	self.difficulty_postfix = difficulty.postfix
+	self.difficulty_color = difficulty.color
+
+	local patterns = chart_patterns and chart_patterns.patterns
+	local first = patterns and patterns[1]
+	local second = patterns and patterns[2]
+	self.first_pattern = first and first.pattern:gsub("_", " "):upper() or "NO PATTERNS"
+	self.second_pattern = second and second.pattern:gsub("_", " "):upper() or nil
 	local ln = cvf:getLongNoteRatio()
 	self.ln_percent = ln.value:gsub("%%$", "")
 	self.ln_color = ln.color
@@ -69,9 +70,12 @@ end
 ---@param dt number
 function DiffTable:update(dt)
 	self.age = self.age + dt
-	local difference = (self.msd - self.msd_visual) * DECAY ^ (dt / FRAME_TIME)
-	self.msd_visual = self.msd - difference
-	Color.msdToColor(self.msd_visual, self.msd_color)
+	if self.difficulty then
+		local difference = (self.difficulty - self.difficulty_visual) * DECAY ^ (dt / FRAME_TIME)
+		self.difficulty_visual = self.difficulty - difference
+	else
+		self.difficulty_visual = 0
+	end
 end
 
 function DiffTable:draw()
@@ -84,8 +88,13 @@ function DiffTable:draw()
 	local big, small = self.big_font, self.small_font
 	local height = self.height
 
-	Painter.setColorTable(self.msd_color)
-	self.msd_font:printf(("%05.2f"):format(self.msd_visual), WIDTH - 90, (height - self.msd_font:getHeight()) / 2, 90, "center")
+	Painter.setColorTable(self.difficulty_color)
+	local value = self.difficulty and ("%.1f"):format(self.difficulty_visual) or "—"
+	local difficulty_font = self.difficulty_font
+	local postfix_font = self.postfix_font
+	local y = (height - difficulty_font:getHeight() - postfix_font:getHeight()) / 2
+	difficulty_font:printf(value, WIDTH - 90, y, 90, "center")
+	postfix_font:printf(self.difficulty_postfix, WIDTH - 90, y + difficulty_font:getHeight(), 90, "center")
 
 	local pattern_width = WIDTH - 100
 	Painter.setColorRgb(1, 1, 1, alpha)

@@ -5,7 +5,9 @@ local Resources = require("osu_ui_reborn.Resources")
 
 local LABEL_COLOR = {0.68, 1, 0.18, 1}
 local TEXT_COLOR = {1, 1, 1, 1}
-local PADDING = 12
+-- Text position in the strip, from the legacy osu_ui.
+local TEXT_X = 15
+local TEXT_Y = 5
 
 ---The "Search: type to search!" strip below the sort controls.
 ---@class osu_ui_reborn.views.SearchBar : gui.View
@@ -33,9 +35,7 @@ function SearchBar:draw()
 	Painter.setColorRgb(0, 0, 0, 0.5)
 	Resources.sprites.pixel:draw(0, 0, 0, self.width, self.height)
 	Painter.setColorRgb(1, 1, 1)
-	-- Right aligned; clipping keeps the end of long searches visible.
-	local x = self.width - PADDING - self.font:getWidth("Search: " .. self.formatted[4])
-	self.font:print(self.formatted, x, (self.height - self.font:getHeight()) / 2)
+	self.font:print(self.formatted, TEXT_X, TEXT_Y)
 end
 
 return SearchBar

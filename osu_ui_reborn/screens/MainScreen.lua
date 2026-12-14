@@ -67,7 +67,18 @@ function MainScreen:openSongSelect()
 end
 
 function MainScreen:enter()
-	self.root:setOpacity(0):fadeIn(0.4, "OutQuint")
+	self.root:clearTransforms():setOpacity(0):fadeIn(0.4, "OutQuint")
+end
+
+function MainScreen:exit()
+	-- As the legacy transitOut: the menu closes (logo and buttons slide back) while the
+	-- screen fades, so the next visit starts from the closed logo again.
+	self.menu = "closed"
+	self.logo:setMenuOpen(false)
+	self.buttons:setOpen(false)
+	Screen.exit(self)
+	self.root:fadeOut(0.4, "OutQuad")
+	return true
 end
 
 return MainScreen

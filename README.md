@@ -9,12 +9,15 @@ This initial package contains:
 - package-local sprite atlas and image loading;
 - a 768 logical-pixel viewport matching osu!'s sprite coordinate space;
 - initial main-menu artwork copied from the previous `osu_ui` package;
-- a song select screen: Chart tree, Chart info header, score list, MSD table, sort/group/collection
+- a song select screen: Chart tree, Chart info header, score list, difficulty and pattern overview, sort/group/collection
   controls, search by typing, the bottom bar and the logo. Enter plays, Ctrl+Enter plays with autoplay;
 - a gameplay screen: the skin's playfield and HUD, osu!'s pause screen, held retry, skip intro,
   scroll speed (F3/F4) and offset (-, =, Delete);
 - osu!'s ranking screen after a play or for a score from the list. Left/Right change the judge,
   Up/Down count the play with another judging system;
+- transitions between screens crossfade and slide like the legacy UI: leaving song select slides
+  the top and bottom bars, chart tree and score list back out, the main menu closes behind its
+  fade, and the chart list fades out when the search, sort or grouping changes;
 - osu!'s options panel, from the main menu and song select: section tabs, search by typing, checkboxes,
   sliders, dropdowns, text boxes and buttons. The options are placeholders that are not saved or applied.
 

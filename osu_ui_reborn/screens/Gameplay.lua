@@ -108,8 +108,9 @@ function Gameplay:exit()
 	love.keyboard.setKeyRepeat(true)
 	love.keyboard.setTextInput(true)
 	love.mouse.setVisible(true)
+	Screen.exit(self)
 	self.root:fadeOut(0.3, "OutQuad")
-	return Screen.exit(self)
+	return true
 end
 
 function Gameplay:quit()

@@ -7,7 +7,7 @@
 ---@field max number?
 ---@field step number?
 ---@field format (fun(value: number): string)? Slider value text.
----@field options osu_ui_reborn.views.ComboBox.Option[]? Dropdown items.
+---@field options osu_ui_reborn.views.Dropdown.Option[]? Dropdown items.
 ---@field password boolean? Textbox hides its text.
 ---@field color gui.Color? Button color.
 ---@field on_click fun()? Button action.

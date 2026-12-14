@@ -297,7 +297,7 @@ function SettingsOverlay:hide()
 	for _, view in pairs(self.element_views) do
 		if OptionDropdown * view then
 			---@cast view osu_ui_reborn.views.settings.OptionDropdown
-			view:close()
+			view.dropdown:close()
 		elseif OptionTextbox * view then
 			---@cast view osu_ui_reborn.views.settings.OptionTextbox
 			view:blur()
@@ -348,7 +348,7 @@ function SettingsOverlay:onKeyDown(e)
 	if key == "escape" then
 		local open_dropdown = self:findOpenDropdown()
 		if open_dropdown then
-			open_dropdown:close()
+			open_dropdown.dropdown:close()
 		elseif self.search ~= "" then
 			self:setSearch("")
 		else
@@ -375,7 +375,7 @@ function SettingsOverlay:findOpenDropdown()
 	for _, view in pairs(self.element_views) do
 		if view.visible and OptionDropdown * view then
 			---@cast view osu_ui_reborn.views.settings.OptionDropdown
-			if view.open then return view end
+			if view.dropdown.open then return view end
 		end
 	end
 end
@@ -391,10 +391,8 @@ function SettingsOverlay:findHovered(open_dropdown)
 		return
 	end
 	-- The open list covers the options below it.
-	if open_dropdown then
-		for _, item in ipairs(open_dropdown.items) do
-			if item:isMouseOver(mouse_x, mouse_y) then return open_dropdown end
-		end
+	if open_dropdown and open_dropdown.dropdown:isPointerOverList(mouse_x, mouse_y) then
+		return open_dropdown
 	end
 	for _, view in pairs(self.element_views) do
 		if view.visible and view:isMouseOver(mouse_x, mouse_y) then

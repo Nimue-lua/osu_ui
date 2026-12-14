@@ -11,9 +11,11 @@ local BackButton = require("osu_ui_reborn.views.BackButton")
 local ChartInfoHeader = require("osu_ui_reborn.views.ChartInfoHeader")
 local ChartTreeList = require("osu_ui_reborn.views.ChartTreeList")
 local ComboBox = require("osu_ui_reborn.views.ComboBox")
+local Dropdown = require("osu_ui_reborn.views.Dropdown")
 local DiffTable = require("osu_ui_reborn.views.DiffTable")
 local Label = require("osu_ui_reborn.views.Label")
 local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
+local PlayerInfo = require("osu_ui_reborn.views.PlayerInfo")
 local Rectangle = require("osu_ui_reborn.views.Rectangle")
 local ScoreList = require("osu_ui_reborn.views.ScoreList")
 local ScrollBar = require("osu_ui_reborn.views.ScrollBar")
@@ -31,6 +33,10 @@ local TOP_BLOCK_HEIGHT = 82
 local BOTTOM_HEIGHT = 101
 local SLIDE_DISTANCE = 176
 local TREE_SLIDE_DISTANCE = 640
+-- The score list slides in from the left by this much, as in the legacy select screen.
+local SCORE_SLIDE_DISTANCE = 450
+local ENTER_TIME = 0.7
+local EXIT_TIME = 0.4
 local TABS_SPACING = 118
 -- The chart list scrolls back to the selection when the pointer returns to
 -- the left part of the screen.
@@ -74,8 +80,8 @@ local SCORE_SOURCES = {
 ---@field score_list osu_ui_reborn.views.ScoreList
 ---@field top gui.View
 ---@field tab_layer gui.View
----@field username_label osu_ui_reborn.views.Label
----@field sort_options osu_ui_reborn.views.ComboBox.Option[]
+---@field player_info osu_ui_reborn.views.PlayerInfo
+---@field sort_options osu_ui_reborn.views.Dropdown.Option[]
 ---@field search string
 ---@field bottom gui.View
 ---@field dim osu_ui_reborn.views.Rectangle
@@ -84,9 +90,9 @@ local SCORE_SOURCES = {
 ---@field diff_table osu_ui_reborn.views.DiffTable
 ---@field search_bar osu_ui_reborn.views.SearchBar
 ---@field mods_line osu_ui_reborn.views.Label
----@field sort_combo osu_ui_reborn.views.ComboBox
----@field group_combo osu_ui_reborn.views.ComboBox
----@field score_source_combo osu_ui_reborn.views.ComboBox
+---@field sort_combo osu_ui_reborn.views.Dropdown
+---@field group_combo osu_ui_reborn.views.Dropdown
+---@field score_source_combo osu_ui_reborn.views.Dropdown
 ---@field collection_combo osu_ui_reborn.views.ComboBox
 ---@field tabs osu_ui_reborn.views.TabButton[]
 ---@field change_time number
@@ -95,6 +101,7 @@ local SCORE_SOURCES = {
 ---@field error_label osu_ui_reborn.views.Label
 ---@field error_time number
 ---@field unsubscribers (fun())[]
+---@field logo osu_ui_reborn.views.SelectLogo
 ---@field settings_overlay osu_ui_reborn.views.SettingsOverlay
 local SongSelect = Screen + {}
 
@@ -121,6 +128,7 @@ function SongSelect:new(ui)
 	local logo_width, logo_height = Resources.sprites.logo:getDimensions()
 	-- Centered 64 from the right and 49 from the bottom edge.
 	logo:setAlignment(1, 1):addPosition(logo_width / 2 - 64, logo_height / 2 - 49)
+	self.logo = logo
 
 	self.error_box = self.root:add(Rectangle({0, 0, 0, 0.8}))
 	self.error_box:setAlignment(0.5, 0.5):setPivot(0.5, 0.5):setOpacity(0)
@@ -186,17 +194,20 @@ function SongSelect:createBottom()
 		self.settings_overlay:show()
 	end)):setAlignment(0, 1):addPosition(470, 0)
 
-	local name_font = Resources.getFont(18)
-	self.username_label = bottom:add(Label(name_font, "", {1, 1, 1, 1}):setShadow(true))
-	self.username_label:setSize(300, name_font:getHeight()):setAlignment(0, 1):addPosition(624 + 6, -10)
+	-- Its bottom is 4 below the screen's, as in the legacy osu_ui.
+	self.player_info = bottom:add(PlayerInfo(self.ui.api.online))
+	self.player_info:setAlignment(0, 1):addPosition(624, 4)
 
-	self.diff_table = self.root:add(DiffTable())
+	-- Children of the bottom bar, as in the legacy screen, so they slide with it on entry and exit.
+	-- Alignment is to the bar's bottom edge, which is the screen's: the same offsets as on the root.
+	self.diff_table = bottom:add(DiffTable())
 	self.diff_table:setAlignment(0, 1):addPosition(5, -105)
 
 	local mods_x = 104 + 290
 	local font = Resources.getFont(41)
-	self.mods_line = self.root:add(Label(font, "", {1, 1, 1, 0.75}))
-	self.mods_line:setSize(500, font:getHeight()):setAlignment(0, 0):addPosition(mods_x, 633)
+	self.mods_line = bottom:add(Label(font, "", {1, 1, 1, 0.75}))
+	-- 633 from the top of the 768-high space; the bar's top edge is at 667, i.e. -34 from it.
+	self.mods_line:setSize(500, font:getHeight()):setAlignment(0, 0):addPosition(mods_x, -34)
 end
 
 ---@private
@@ -237,9 +248,9 @@ function SongSelect:createTop()
 
 	-- The combos are added last so their lists open above the other controls.
 	local combo_font = Resources.getFont(17)
-	self.score_source_combo = top:add(ComboBox(combo_font, {0.08, 0.51, 0.7, 1}, {0.08, 0.51, 0.7, 1}, function(option)
+	self.score_source_combo = top:add(Dropdown(combo_font, {0.08, 0.51, 0.7, 1}, {0.08, 0.51, 0.7, 1}, function(option)
 		api.scores:setSource(option.value)
-	end):setBoxSize(307, 29))
+	end):setBoxSize(307, Dropdown.boxHeight(29)))
 	self.score_source_combo:setPosition(8, 118)
 	self.score_source_combo:setOptions(SCORE_SOURCES, api.scores:getSource())
 
@@ -258,15 +269,17 @@ function SongSelect:createTop()
 		end
 	end
 	self.sort_options = sort_options
-	self.sort_combo = top:add(ComboBox(combo_font, {0.68, 0.82, 0.54, 1}, {0.68, 0.82, 0.54, 1}, function(option)
+	self.sort_combo = top:add(Dropdown(combo_font, {0.68, 0.82, 0.54, 1}, {0.68, 0.82, 0.54, 1}, function(option)
+		self.chart_tree:fadeOut()
 		api.charts:setSort(option.value)
 		self:syncSort()
-	end):setBoxSize(191, 28))
+	end):setBoxSize(191, Dropdown.boxHeight(28)))
 	self.sort_combo:setAlignment(1, 0):addPosition(-sort_combo_right, 30)
 
-	self.group_combo = top:add(ComboBox(combo_font, {0.57, 0.76, 0.9, 1}, {0.57, 0.76, 0.9, 1}, function(option)
+	self.group_combo = top:add(Dropdown(combo_font, {0.57, 0.76, 0.9, 1}, {0.57, 0.76, 0.9, 1}, function(option)
+		self.chart_tree:fadeOut()
 		api.charts:setLocationsInCollections(option.value)
-	end):setBoxSize(191, 28))
+	end):setBoxSize(191, Dropdown.boxHeight(28)))
 	self.group_combo:setAlignment(1, 0):addPosition(-group_combo_right, 30)
 	self.group_combo:setOptions({
 		{label = "By Games", value = true},
@@ -275,6 +288,7 @@ function SongSelect:createTop()
 
 	-- Collection name in the top right corner; clicking it opens the list.
 	self.collection_combo = top:add(ComboBox(Resources.getFont(23, "light"), {0, 0, 0, 0}, {0, 0, 0, 0}, function(option)
+		self.chart_tree:fadeOut()
 		api.charts:selectCollection(option.value)
 	end):setBoxSize(300, 30):setFlat(true))
 	self.collection_combo:setAlignment(1, 0):addPosition(-15, 0)
@@ -291,6 +305,7 @@ end
 function SongSelect:selectTab(index)
 	local sort = TABS[index].sort
 	if sort then
+		self.chart_tree:fadeOut()
 		self.ui.api.charts:setSort(sort)
 		self:syncSort()
 	else
@@ -347,7 +362,7 @@ function SongSelect:bindChartview(chart)
 	formatter:setChartview(chart)
 	formatter:setTimeRate(rate)
 	self.header:bind(formatter)
-	self.diff_table:bind(formatter, rate)
+	self.diff_table:bind(formatter, self.ui.api.charts:getSelectedPatterns())
 	self:syncModsLine()
 end
 
@@ -367,7 +382,7 @@ function SongSelect:enter()
 		api.play:on("rate_changed", function() self:bindChartview(api.charts:getSelectedChart()) end),
 		api.play:on("mods_changed", function() self:syncModsLine() end),
 		api.charts:on("collections_changed", function() self:syncCollections() end),
-		api.online:on("account_changed", function() self.username_label:setText(self:getUsername()) end),
+		api.online:on("account_changed", function() self.player_info:setUsername(self:getUsername()) end),
 	}
 
 	love.keyboard.setTextInput(true)
@@ -375,19 +390,23 @@ function SongSelect:enter()
 
 	self.search = api.charts:getSearch()
 	self.search_bar:setText(self.search)
-	self.username_label:setText(self:getUsername())
+	self.player_info:setUsername(self:getUsername())
 	self.chart_tree:prepareForEnter()
-	api.charts:announceSelection()
+	api.media:startPreview()
 	api.scores:refresh()
 	self.score_list:reload()
 	self:bindChartview(api.charts:getSelectedChart())
 	self:syncSort()
 	self:syncCollections()
 
-	self.root:setOpacity(0):fadeIn(0.7, "OutCubic")
-	self.top:setOffset(0, -SLIDE_DISTANCE):moveTo(0, 0, 0.7, "OutCubic")
-	self.bottom:setOffset(0, SLIDE_DISTANCE):moveTo(0, 0, 0.7, "OutCubic")
-	self.chart_tree:setOffset(TREE_SLIDE_DISTANCE, 0):moveTo(0, 0, 0.7, "OutCubic")
+	-- The legacy screen tied every part to its fading alpha: the top and bottom bars slide in
+	-- vertically, the tree from the right and the score list from the left, all over 0.7 s.
+	self.root:setOpacity(0):fadeIn(ENTER_TIME, "OutCubic")
+	self.top:setOffset(0, -SLIDE_DISTANCE):moveTo(0, 0, ENTER_TIME, "OutCubic")
+	self.bottom:setOffset(0, SLIDE_DISTANCE):moveTo(0, 0, ENTER_TIME, "OutCubic")
+	self.logo:setOffset(0, SLIDE_DISTANCE):moveTo(0, 0, ENTER_TIME, "OutCubic")
+	self.chart_tree:setOffset(TREE_SLIDE_DISTANCE, 0):moveTo(0, 0, ENTER_TIME, "OutCubic")
+	self.score_list:setOffset(-SCORE_SLIDE_DISTANCE, 0):moveTo(0, 0, ENTER_TIME, "OutCubic")
 	self.score_list:restartAnimation()
 end
 
@@ -396,7 +415,16 @@ function SongSelect:exit()
 		unsubscribe()
 	end
 	self.unsubscribers = {}
-	return Screen.exit(self)
+	Screen.exit(self)
+	-- Reverse of enter(): everything slides back out while the screen fades, as the legacy
+	-- alpha-tied transitOut did. The manager keeps this screen visible until the fade ends.
+	self.root:fadeOut(EXIT_TIME, "InQuad")
+	self.top:moveTo(0, -SLIDE_DISTANCE, EXIT_TIME, "InQuad")
+	self.bottom:moveTo(0, SLIDE_DISTANCE, EXIT_TIME, "InQuad")
+	self.logo:moveTo(0, SLIDE_DISTANCE, EXIT_TIME, "InQuad")
+	self.chart_tree:moveTo(TREE_SLIDE_DISTANCE, 0, EXIT_TIME, "InQuad")
+	self.score_list:moveTo(-SCORE_SLIDE_DISTANCE, 0, EXIT_TIME, "InQuad")
+	return true
 end
 
 function SongSelect:unload()
@@ -408,7 +436,7 @@ end
 
 function SongSelect:back()
 	self:setSearch("")
-	self.ui:setScreen(self.ui.main_screen)
+	self.ui:setScreen(self.ui.main_screen, true)
 end
 
 ---@param autoplay boolean?
@@ -432,6 +460,7 @@ function SongSelect:setSearch(text)
 	if text == self.search then return end
 	self.search = text
 	self.search_bar:setText(text)
+	self.chart_tree:fadeOut()
 	self.ui.api.charts:setSearch(text)
 end
 

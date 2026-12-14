@@ -182,7 +182,7 @@ function Result:play(load)
 		self.busy = false
 		if ok then
 			self.ui.autoplay = false
-			self.ui:setScreen(self.ui.gameplay)
+			self.ui:setScreen(self.ui.gameplay, true)
 		elseif err then
 			print("[osu_ui_reborn] Loading the play failed: " .. err)
 		end
@@ -197,16 +197,18 @@ end
 function Result:enter()
 	local api = self.ui.api
 	-- Gameplay stops the preview; this brings back the selected Chart's audio and background.
-	api.charts:announceSelection()
+	api.media:startPreview()
 	self.dim.color[4] = api.settings:getNumber(Settings.keys.graphics.dim_result)
 	self:bindHeader()
 	self:bindScore(self.from_play)
-	self.root:fadeIn(0.5, "OutQuad")
+	self.root:clearTransforms():setOffset(0, 0):fadeIn(0.5, "OutQuad")
 end
 
 function Result:exit()
-	self.root:fadeOut(0.5, "OutQuad")
-	return Screen.exit(self)
+	Screen.exit(self)
+	-- Fades out while sliding down, as the legacy transitToSelect/transitToGameplay did.
+	self.root:fadeOut(0.5, "OutQuad"):moveTo(0, 100, 0.5, "OutQuad")
+	return true
 end
 
 ---@param event {name: string, [integer]: any}

@@ -31,6 +31,11 @@ local FLASH_AMOUNT = 0.3
 local COLOR_RATE = 10
 local FADE_IN_TIME = 0.2
 local LIST_FADE_IN_TIME = 0.3
+-- The legacy tree fades out in 0.15 s when the search, sort or grouping changes, then fades back
+-- in over 0.3 s once the new list arrives. The list arriving is the `sets_changed` event below.
+local LIST_FADE_OUT_TIME = 0.15
+-- Safety: if no new list follows a fade-out, fade back in after this instead of staying invisible.
+local LIST_FADE_OUT_MAX = 1
 -- Rows outside the viewport that still move, so panels do not pop in at its edges.
 local OVERSCAN = ROW_STEP * 4
 local MAX_STARS = 10
@@ -79,6 +84,8 @@ local STAR_LAMP = {0.99, 0.98, 0.44}
 ---@field first_row integer
 ---@field last_row integer
 ---@field list_alpha number
+---@field list_fading_out boolean
+---@field list_fade_out_age number
 ---@field snap_pending boolean
 ---@field pick_chart "first"|"last"|nil Which Chart to select once the newly selected set opens.
 ---@field unsubscribers (fun())[]
@@ -98,6 +105,8 @@ function ChartTreeList:new(charts, on_play)
 	self.first_row = 1
 	self.last_row = 0
 	self.list_alpha = 1
+	self.list_fading_out = false
+	self.list_fade_out_age = 0
 	self.snap_pending = true
 	self.handles_keyboard_input = true
 	self.item_height = ROW_STEP
@@ -120,6 +129,7 @@ function ChartTreeList:new(charts, on_play)
 			self.hover_index = nil
 			self.projection:setItems(0, nil, 0)
 			self.list_alpha = 0
+			self.list_fading_out = false
 			self.snap_pending = true
 		end),
 	}
@@ -186,6 +196,15 @@ end
 function ChartTreeList:prepareForEnter()
 	self.snap_pending = true
 	self.hover_index = nil
+	self.list_alpha = 1
+	self.list_fading_out = false
+end
+
+---Fades the panels out ahead of a new list (search, sort or grouping changed), as the legacy
+---tree did; `sets_changed` then leaves them at zero fading back in.
+function ChartTreeList:fadeOut()
+	self.list_fading_out = true
+	self.list_fade_out_age = 0
 end
 
 ---@param x number
@@ -331,7 +350,15 @@ function ChartTreeList:update(dt)
 		self:focusSelectedChart()
 	end
 	self.last_set, self.last_chart = selected_set, selected_chart
-	self.list_alpha = math.min(1, self.list_alpha + dt / LIST_FADE_IN_TIME)
+	if self.list_fading_out then
+		self.list_fade_out_age = self.list_fade_out_age + dt
+		self.list_alpha = math.max(0, self.list_alpha - dt / LIST_FADE_OUT_TIME)
+		if self.list_fade_out_age >= LIST_FADE_OUT_MAX then
+			self.list_fading_out = false
+		end
+	else
+		self.list_alpha = math.min(1, self.list_alpha + dt / LIST_FADE_IN_TIME)
+	end
 
 	local scroll = self:getVisualScrollPosition()
 	local first, last = p:getRange(scroll - FOCUS_TOP - OVERSCAN, scroll - FOCUS_TOP + self.height + OVERSCAN)

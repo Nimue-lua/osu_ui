@@ -51,7 +51,7 @@ function UserInterface:loadSelectedChart(autoplay)
 		self.loading = false
 		if ok then
 			self.autoplay = autoplay
-			self:setScreen(self.gameplay)
+			self:setScreen(self.gameplay, true)
 		elseif err then
 			self.song_select:showError(err)
 		end
@@ -78,7 +78,7 @@ end
 ---@param from_play boolean The play that just ended, rather than a score from the list.
 function UserInterface:showResult(from_play)
 	self.result.from_play = from_play
-	self:setScreen(self.result)
+	self:setScreen(self.result, true)
 end
 
 function UserInterface:load()
@@ -118,7 +118,7 @@ function UserInterface:rebuild(width, height)
 	local names = {"main_screen", "song_select", "gameplay", "result"}
 	local current = "main_screen"
 	for _, name in ipairs(names) do
-		if self.screen_manager.input_screen == self[name] then current = name end
+		if self[name] and self.screen_manager.input_screen == self[name] then current = name end
 	end
 	local from_play = self.result and self.result.from_play
 	if #self.screen_manager.screen_registry > 0 then
