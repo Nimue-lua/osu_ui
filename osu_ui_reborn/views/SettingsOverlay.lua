@@ -324,6 +324,15 @@ function SettingsOverlay:hide()
 	self.scoped = false
 end
 
+---Toggles the panel, for Ctrl+O.
+function SettingsOverlay:toggle()
+	if self.open then
+		self:hide()
+	else
+		self:show()
+	end
+end
+
 function SettingsOverlay:unload()
 	self.scoped = false
 end

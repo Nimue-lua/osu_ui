@@ -345,4 +345,33 @@ function test.load_selected_chart_error_reenters_select(t)
 	t:eq(ui.transition_overlay.phase, "idle")
 end
 
+---@param t testing.T
+function test.ctrl_o_toggles_settings(t)
+	local manager, ui, main, select = setup()
+	---@type gui.ModifierKeys
+	local ctrl = {control = true, shift = false, alt = false, super = false}
+	local ctrl_o = {name = "keypressed", "o"}
+
+	manager:setScreen(main)
+	step(manager, 0.5)
+	t:eq(main.settings_overlay.open, false)
+	main:receive(ctrl_o, ctrl)
+	t:eq(main.settings_overlay.open, true, "Ctrl+O opens the panel in the main menu")
+	main:receive(ctrl_o, ctrl)
+	t:eq(main.settings_overlay.open, false, "Ctrl+O again closes it")
+
+	main:receive(ctrl_o, ctrl)
+	t:eq(main.settings_overlay.open, true)
+	main:openSongSelect()
+	t:eq(main.settings_overlay.open, false, "opening song select hides the main menu panel")
+	step(manager, 1)
+	t:eq(manager.input_screen, select)
+
+	t:eq(select.settings_overlay.open, false)
+	select:receive(ctrl_o, ctrl)
+	t:eq(select.settings_overlay.open, true, "Ctrl+O opens the panel in song select")
+	select:receive(ctrl_o, ctrl)
+	t:eq(select.settings_overlay.open, false, "Ctrl+O again closes it")
+end
+
 return test

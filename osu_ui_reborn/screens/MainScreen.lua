@@ -63,12 +63,27 @@ function MainScreen:advanceMenu()
 end
 
 function MainScreen:openSongSelect()
+	-- The panel does not follow to song select.
+	self.settings_overlay:hide()
 	-- osu!stable just fades to black and back for this trip.
 	local ui = self.ui
 	ui.transition_overlay:fadeToBlack(function()
 		ui:setScreen(ui.song_select)
 		ui.transition_overlay:fadeFromBlack()
 	end)
+end
+
+---@param event {name: string, [integer]: any}
+---@param modifiers gui.ModifierKeys?
+---@return boolean? handled
+function MainScreen:receive(event, modifiers)
+	-- Ctrl+O toggles the options panel. The screen manager does not pass the modifiers through,
+	-- so fall back to the keyboard state.
+	if event.name == "keypressed" and event[1] == "o" and not event[3]
+		and ((modifiers and modifiers.control) or love.keyboard.isDown("lctrl", "rctrl")) then
+		self.settings_overlay:toggle()
+		return true
+	end
 end
 
 function MainScreen:enter()

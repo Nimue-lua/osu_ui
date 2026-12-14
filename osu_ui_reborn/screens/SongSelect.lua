@@ -496,6 +496,13 @@ end
 ---@param event {name: string, [integer]: any}
 ---@param modifiers gui.ModifierKeys?
 function SongSelect:receive(event, modifiers)
+	-- Ctrl+O toggles the options panel, open or closed. The screen manager does not pass the
+	-- modifiers through, so fall back to the keyboard state.
+	if event.name == "keypressed" and event[1] == "o" and not event[3]
+		and ((modifiers and modifiers.control) or love.keyboard.isDown("lctrl", "rctrl")) then
+		self.settings_overlay:toggle()
+		return true
+	end
 	-- The open settings panel takes the keyboard through the views.
 	if self.settings_overlay.open then return end
 	if event.name == "textinput" then
