@@ -67,6 +67,13 @@ function Logo:setMenuOpen(open)
 	self.slide:set(open and 1 or 0)
 end
 
+---Snaps the logo to the centre, cancelling any slide back from the open
+---position. The spring only updates while the main screen is visible, so
+---without this it resumes sliding from wherever it froze on return.
+function Logo:snapToCenter()
+	self.slide:snap(0)
+end
+
 ---@param mouse_x number
 ---@param mouse_y number
 ---@return boolean

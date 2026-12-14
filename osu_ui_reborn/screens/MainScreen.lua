@@ -72,6 +72,7 @@ function MainScreen:openSongSelect()
 end
 
 function MainScreen:enter()
+	self.logo:snapToCenter()
 	self.root:clearTransforms():setOpacity(0):fadeIn(0.4, "OutQuint")
 end
 

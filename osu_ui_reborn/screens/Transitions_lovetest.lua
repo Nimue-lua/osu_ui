@@ -101,11 +101,17 @@ function test.select_back_to_main_fades_to_black(t)
 	step(manager, 0.1)
 	t:eq(manager.input_screen, select, "still on select mid-fade")
 	t:assert(overlay.level > 0.3 and overlay.level < 1, "fading to black")
+	t:eq(overlay.blocker.visible, true, "input blocked while fading out")
+	t:eq(overlay:receive({name = "keypressed"}), true)
 
 	step(manager, 0.2)
 	t:eq(manager.input_screen, main, "switched to the main menu at black")
 	t:eq(manager:getVisibleIndex(select), nil, "select screen hidden after the switch")
 	t:assert(overlay.level > 0 and overlay.level < 1, "fading back in")
+	-- The entering screen is usable right away, not only once the fade ends.
+	t:eq(overlay.phase, "in")
+	t:eq(overlay.blocker.visible, false, "input passes during fade-in")
+	t:eq(overlay:receive({name = "keypressed"}), false)
 	t:assert(main.root.opacity > 0 and main.root.opacity < 1, "main screen fades in")
 
 	step(manager, 1)
@@ -180,6 +186,7 @@ function test.loading_spinner(t)
 	t:assert(overlay:beginLoading(), "loading started")
 	step(manager, 0.5)
 	t:eq(overlay.level, 0, "no black fade for loading")
+	t:eq(overlay.blocker.visible, true, "input blocked while loading")
 	t:eq(overlay.spinner_alpha, 0, "spinner waits a second before fading in")
 
 	step(manager, 1)
@@ -210,6 +217,26 @@ local function setupUi()
 	local ui = UserInterface({api = FakeGameApi()} --[[@as sphere.GameController]], "")
 	ui:load()
 	return ui, ui.screen_manager
+end
+
+---@param t testing.T
+function test.main_logo_reappears_centred(t)
+	local manager, ui, main, select = setup()
+	manager:setScreen(main)
+	step(manager, 1)
+
+	main:advanceMenu()
+	step(manager, 0.1)
+	t:assert(main.logo.slide:get() > 0.1, "logo sliding to the open position")
+
+	main:openSongSelect()
+	step(manager, 1.5)
+	select:back()
+	step(manager, 0.25)
+	t:eq(manager.input_screen, main)
+	-- The slide spring froze when the menu was hidden; entering must snap it
+	-- back to the centre instead of resuming the slide.
+	t:aeq(main.logo.slide:get(), 0, 0.05, "logo centred on return")
 end
 
 ---@param t testing.T

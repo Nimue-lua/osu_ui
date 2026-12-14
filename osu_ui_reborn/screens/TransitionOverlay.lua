@@ -103,10 +103,17 @@ function TransitionOverlay:new()
 	end)
 end
 
+---Input is blocked while fading out and while loading, but passes through
+---while fading back in so the entering screen is usable as soon as it shows.
+---@return boolean
+function TransitionOverlay:blocksInput()
+	return self.phase == "out" or self.phase == "loading"
+end
+
 ---@param event {name: string, [integer]: any}
 ---@return boolean
 function TransitionOverlay:receive(event)
-	return self.phase ~= "idle"
+	return self:blocksInput()
 end
 
 ---Fades to black, then calls done at full black. done chooses what happens
@@ -192,7 +199,7 @@ function TransitionOverlay:update(dt)
 	end
 
 	self.black:setOpacity(self.level)
-	self.blocker:setVisible(self.phase ~= "idle")
+	self.blocker:setVisible(self:blocksInput())
 	self.spinner:setVisible(self.spinner_active and self.spinner_alpha > 0)
 end
 
