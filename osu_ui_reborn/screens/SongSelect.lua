@@ -456,7 +456,11 @@ end
 
 function SongSelect:back()
 	self:setSearch("")
-	self.ui:setScreen(self.ui.main_screen, true)
+	local ui = self.ui
+	ui.transition_overlay:fadeToBlack(function()
+		ui:setScreen(ui.main_screen)
+		ui.transition_overlay:fadeFromBlack()
+	end)
 end
 
 ---@param autoplay boolean?

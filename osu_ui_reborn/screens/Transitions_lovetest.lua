@@ -24,6 +24,9 @@ local function setup()
 	local select = SongSelect(ui)
 	ui.main_screen, ui.song_select = main, select
 	manager:registerAll({main, select})
+	local TransitionOverlay = require("osu_ui_reborn.screens.TransitionOverlay")
+	ui.transition_overlay = TransitionOverlay()
+	manager:setOverlay(ui.transition_overlay)
 	manager:resize(1600, 900, 900 / 768)
 	return manager, ui, main, select
 end
@@ -40,17 +43,26 @@ local function step(manager, seconds)
 end
 
 ---@param t testing.T
-function test.main_to_select_crossfades_and_slides(t)
+function test.main_to_select_fades_to_black(t)
 	local manager, ui, main, select = setup()
+	local overlay = ui.transition_overlay
 	manager:setScreen(main)
 	step(manager, 1)
 	t:eq(main.root.opacity, 1)
+	t:eq(overlay.level, 0)
 
 	main:advanceMenu()
 	main:openSongSelect()
+	step(manager, 0.1)
+	-- Still on the menu, fading to black; select has not taken over yet.
+	t:eq(manager.input_screen, main, "still on the main menu mid-fade")
+	t:assert(overlay.level > 0.3 and overlay.level < 1, "fading to black")
+	t:eq(main.root.opacity, 1, "no crossfade of the menu itself")
+
 	step(manager, 0.2)
-	t:assert(manager:getVisibleIndex(main) ~= nil, "outgoing main screen stays visible")
-	t:assert(main.root.opacity < 1, "main screen fades out")
+	t:eq(manager.input_screen, select, "switched to select at black")
+	t:eq(manager:getVisibleIndex(main), nil, "main screen hidden after the switch")
+	t:assert(overlay.level > 0 and overlay.level < 1, "fading back in")
 	t:assert(select.root.opacity > 0 and select.root.opacity < 1, "select screen fades in")
 	t:assert(select.top.offset_y < 0, "select top bar slides in from above")
 	t:assert(select.bottom.offset_y > 0, "select bottom bar slides in from below")
@@ -60,7 +72,8 @@ function test.main_to_select_crossfades_and_slides(t)
 	t:eq(main.menu, "closed", "main menu closed on exit")
 
 	step(manager, 1)
-	t:eq(manager:getVisibleIndex(main), nil, "main screen hidden after its fade")
+	t:eq(overlay.level, 0)
+	t:eq(overlay.phase, "idle")
 	t:eq(select.root.opacity, 1)
 	t:eq(select.top.offset_y, 0)
 	t:eq(select.bottom.offset_y, 0)
@@ -77,22 +90,26 @@ function test.main_to_select_crossfades_and_slides(t)
 end
 
 ---@param t testing.T
-function test.select_back_to_main_slides_out(t)
+function test.select_back_to_main_fades_to_black(t)
 	local manager, ui, main, select = setup()
+	local overlay = ui.transition_overlay
 	manager:setScreen(select)
 	step(manager, 1)
 	t:eq(select.root.opacity, 1)
 
 	select:back()
+	step(manager, 0.1)
+	t:eq(manager.input_screen, select, "still on select mid-fade")
+	t:assert(overlay.level > 0.3 and overlay.level < 1, "fading to black")
+
 	step(manager, 0.2)
-	t:assert(manager:getVisibleIndex(select) ~= nil, "outgoing select screen stays visible")
-	t:assert(select.root.opacity < 1, "select screen fades out")
-	t:assert(select.top.offset_y < 0, "select top bar slides out upward")
-	t:assert(select.chart_tree.offset_x > 0, "chart tree slides out to the right")
+	t:eq(manager.input_screen, main, "switched to the main menu at black")
+	t:eq(manager:getVisibleIndex(select), nil, "select screen hidden after the switch")
+	t:assert(overlay.level > 0 and overlay.level < 1, "fading back in")
 	t:assert(main.root.opacity > 0 and main.root.opacity < 1, "main screen fades in")
 
 	step(manager, 1)
-	t:eq(manager:getVisibleIndex(select), nil, "select screen hidden after its fade")
+	t:eq(overlay.phase, "idle")
 	t:eq(main.root.opacity, 1)
 end
 
@@ -151,6 +168,107 @@ function test.select_background_dim_flash_and_reveal(t)
 	local norm_y = math.max(-1, math.min(1, local_y / background.height * 2 - 1))
 	t:aeq(background.parallax_x, -norm_x * (background.width / background.height) * 768 / 360, 0.01)
 	t:aeq(background.parallax_y, -norm_y * 768 / 360, 0.01)
+end
+
+---@param t testing.T
+function test.loading_spinner(t)
+	local manager, ui, main, select = setup()
+	local overlay = ui.transition_overlay
+	manager:setScreen(select)
+	step(manager, 0.5)
+
+	t:assert(overlay:beginLoading(), "loading started")
+	step(manager, 0.5)
+	t:eq(overlay.level, 0, "no black fade for loading")
+	t:eq(overlay.spinner_alpha, 0, "spinner waits a second before fading in")
+
+	step(manager, 1)
+	t:assert(overlay.spinner_alpha > 0.5, "spinner faded in while loading")
+	t:assert(overlay.spinner_angle > 4, "spinner rotated while loading")
+	t:eq(overlay.spinner_scale, 1, "spinner scale intro finished")
+	t:assert(overlay.spinner_colour ~= nil, "spinner has a colour")
+
+	local alpha_before = overlay.spinner_alpha
+	overlay:fadeFromBlack()
+	step(manager, 0.25)
+	t:assert(overlay.spinner_alpha < alpha_before, "spinner fading out")
+
+	step(manager, 0.5)
+	t:eq(overlay.phase, "idle")
+	t:eq(overlay.level, 0)
+	t:eq(overlay.spinner_alpha, 0)
+	t:eq(overlay.spinner_active, false)
+end
+
+-- The real UserInterface on the fake API (FakePlay fails to start by default).
+---@return any ui
+---@return any manager
+local function setupUi()
+	setup() -- Loads the package resources from the working tree.
+	local UserInterface = require("osu_ui_reborn.UserInterface")
+	local FakeGameApi = require("rizu.api.fake.FakeGameApi")
+	local ui = UserInterface({api = FakeGameApi()} --[[@as sphere.GameController]], "")
+	ui:load()
+	return ui, ui.screen_manager
+end
+
+---@param t testing.T
+function test.load_selected_chart_exits_select_under_spinner(t)
+	local ui, manager = setupUi()
+	local select = ui.song_select
+	manager:setScreen(select)
+	step(manager, 1)
+
+	local Screen = require("gui.Screen")
+	local DummyScreen = Screen + {}
+	local dummy = DummyScreen()
+	manager:register(dummy)
+	ui.gameplay = dummy
+	local finish_load ---@type fun(ok: boolean, err: string?)?
+	ui.api.play.start = function(_, _, f) finish_load = f end
+
+	ui:loadSelectedChart(false)
+	step(manager, 0.1)
+	-- No fade to black: select plays its exit animation under the spinner.
+	t:eq(manager.input_screen, select, "still on select while it exits")
+	t:eq(ui.transition_overlay.level, 0, "no black fade")
+	t:assert(ui.transition_overlay.spinner_active, "spinner started")
+	t:assert(select.root.opacity < 1, "select fading out")
+	t:assert(select.top.offset_y < 0, "top bar sliding out upward")
+	t:assert(select.chart_tree.offset_x > 0, "chart tree sliding out to the right")
+
+	step(manager, 1.2)
+	t:assert(ui.transition_overlay.spinner_alpha > 0.5, "spinner faded in while loading")
+
+	finish_load(true)
+	step(manager, 0.1)
+	t:eq(manager.input_screen, dummy, "switched to gameplay once loaded")
+	step(manager, 1)
+	t:eq(ui.transition_overlay.phase, "idle")
+	t:eq(ui.transition_overlay.level, 0)
+end
+
+---@param t testing.T
+function test.load_selected_chart_error_reenters_select(t)
+	local ui, manager = setupUi()
+	local select = ui.song_select
+	manager:setScreen(select)
+	step(manager, 1)
+
+	local finish_load ---@type fun(ok: boolean, err: string?)?
+	ui.api.play.start = function(_, _, f) finish_load = f end
+
+	ui:loadSelectedChart(false)
+	step(manager, 0.5)
+	finish_load(false, "no chart")
+	step(manager, 0.1)
+	-- Select re-enters (slides back in) and shows why the load failed.
+	t:eq(manager.input_screen, select, "back on select after the failure")
+	t:assert(select.root.opacity < 1, "select fading back in")
+	t:assert(select.top.offset_y < 0, "top bar sliding back in from above")
+	t:assert(select.error_label.text ~= "", "the failure is shown")
+	step(manager, 1)
+	t:eq(ui.transition_overlay.phase, "idle")
 end
 
 return test

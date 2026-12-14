@@ -63,7 +63,12 @@ function MainScreen:advanceMenu()
 end
 
 function MainScreen:openSongSelect()
-	self.ui:setScreen(self.ui.song_select, true)
+	-- osu!stable just fades to black and back for this trip.
+	local ui = self.ui
+	ui.transition_overlay:fadeToBlack(function()
+		ui:setScreen(ui.song_select)
+		ui.transition_overlay:fadeFromBlack()
+	end)
 end
 
 function MainScreen:enter()
@@ -71,13 +76,12 @@ function MainScreen:enter()
 end
 
 function MainScreen:exit()
-	-- As the legacy transitOut: the menu closes (logo and buttons slide back) while the
-	-- screen fades, so the next visit starts from the closed logo again.
+	-- The menu closes (logo and buttons slide back) so the next visit starts from the closed
+	-- logo again; the trip itself is covered by the fade to black.
 	self.menu = "closed"
 	self.logo:setMenuOpen(false)
 	self.buttons:setOpen(false)
 	Screen.exit(self)
-	self.root:fadeOut(0.4, "OutQuad")
 	return true
 end
 

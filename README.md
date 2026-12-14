@@ -17,7 +17,10 @@ This initial package contains:
   Up/Down count the play with another judging system;
 - transitions between screens crossfade and slide like the legacy UI: leaving song select slides
   the top and bottom bars, chart tree and score list back out, the main menu closes behind its
-  fade, and the chart list fades out when the search, sort or grouping changes;
+  fade, and the chart list fades out when the search, sort or grouping changes. Trips between the
+  main menu and song select instead fade to black and back, as in osu!; starting a Chart plays
+  song select's exit animation (the panels slide out as it fades) under a spinning loading
+  sprite while the Chart loads;
 - song select's background parallaxes opposite the cursor and dims to osu!'s level, easing in on
   entry; changing the Chart flashes the screen white briefly, reveals the Chart info line by line
   and pops the ranked icon, as in osu!;

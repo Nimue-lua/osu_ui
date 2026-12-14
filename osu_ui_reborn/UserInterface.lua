@@ -5,6 +5,7 @@ local MainScreen = require("osu_ui_reborn.screens.MainScreen")
 local SongSelect = require("osu_ui_reborn.screens.SongSelect")
 local Gameplay = require("osu_ui_reborn.screens.Gameplay")
 local Result = require("osu_ui_reborn.screens.Result")
+local TransitionOverlay = require("osu_ui_reborn.screens.TransitionOverlay")
 local Resources = require("osu_ui_reborn.Resources")
 
 -- The package uses osu!'s 768-high sprite space. Values copied from
@@ -18,6 +19,7 @@ local TARGET_HEIGHT = 768
 ---@field gameplay osu_ui_reborn.screens.Gameplay
 ---@field result osu_ui_reborn.screens.Result
 ---@field autoplay boolean The play in progress was started with autoplay.
+---@field transition_overlay osu_ui_reborn.screens.TransitionOverlay
 ---@field loading boolean A Chart or a score is being loaded.
 ---@field rebuilding boolean The screens are being replaced: leaving them is not leaving the play.
 ---@field private prev_w number
@@ -42,17 +44,28 @@ function UserInterface:getBeat()
 	return self.api.media:getBeat()
 end
 
----Loads the selected Chart and switches to the gameplay screen. Loading stalls the frame.
+---Loads the selected Chart and switches to the gameplay screen: song select
+---plays its exit animation (panels slide out as it fades transparent) while
+---the loading spinner runs over it, and the gameplay screen takes over when
+---the Chart is ready.
 ---@param autoplay boolean
 function UserInterface:loadSelectedChart(autoplay)
 	if self.loading then return end
 	self.loading = true
+	local overlay = self.transition_overlay
+	if not overlay:beginLoading() then
+		self.loading = false
+		return
+	end
+	self.song_select:exit()
 	self.api.play:start({autoplay = autoplay}, function(ok, err)
 		self.loading = false
+		overlay:fadeFromBlack()
 		if ok then
 			self.autoplay = autoplay
-			self:setScreen(self.gameplay, true)
+			self:setScreen(self.gameplay)
 		elseif err then
+			self.song_select:enter()
 			self.song_select:showError(err)
 		end
 	end)
@@ -135,7 +148,11 @@ function UserInterface:rebuild(width, height)
 	self.gameplay = Gameplay(self)
 	self.result = Result(self)
 	self.result.from_play = from_play or false
+	-- A rebuild drops any transition in flight.
+	self.loading = false
+	self.transition_overlay = TransitionOverlay()
 	self.screen_manager:registerAll({self.main_screen, self.song_select, self.gameplay, self.result})
+	self.screen_manager:setOverlay(self.transition_overlay)
 	self.screen_manager:resize(width, height, ui_scale)
 	self:setScreen(self[current])
 end

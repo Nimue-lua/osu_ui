@@ -178,12 +178,22 @@ end
 function Result:play(load)
 	if self.busy or not self.ui.api.charts:canPlaySelectedChart() then return end
 	self.busy = true
-	load(self.ui.api.result, function(ok, err)
+	local ui = self.ui
+	local overlay = ui.transition_overlay
+	if not overlay:beginLoading() then
 		self.busy = false
+		return
+	end
+	-- The exit animation (slide down and fade) plays under the spinner.
+	self:exit()
+	load(ui.api.result, function(ok, err)
+		self.busy = false
+		overlay:fadeFromBlack()
 		if ok then
-			self.ui.autoplay = false
-			self.ui:setScreen(self.ui.gameplay, true)
+			ui.autoplay = false
+			ui:setScreen(ui.gameplay)
 		elseif err then
+			self:enter()
 			print("[osu_ui_reborn] Loading the play failed: " .. err)
 		end
 	end)
