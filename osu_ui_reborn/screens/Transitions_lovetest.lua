@@ -143,10 +143,21 @@ function test.select_background_dim_flash_and_reveal(t)
 	local manager, ui, main, select = setup()
 	manager:setScreen(select)
 
+	-- The chart preview (video + notes) sits fullscreen above the background
+	-- image, under the dim.
+	local order = {}
+	for i, child in ipairs(select.root.children) do
+		order[child] = i
+	end
+	t:assert(select.chart_preview ~= nil, "chart preview exists")
+	t:assert(order[select.background] < order[select.chart_preview], "preview above background")
+	t:assert(order[select.chart_preview] < order[select.dim], "preview under dim")
+
 	-- The dim has not started yet on entry.
 	t:eq(select.dim_alpha, 0)
 
 	step(manager, 0.25)
+	t:assert(select.chart_preview.preview_canvas ~= nil, "chart preview canvas created")
 	-- Dim eases toward osu!'s 0.4 but is not there yet; the flash (0.1 at entry) is halfway out.
 	t:assert(select.dim_alpha > 0.12 and select.dim_alpha < 0.25, "dim eased partway")
 	t:aeq(select.flash.opacity, 0.05, 0.01)

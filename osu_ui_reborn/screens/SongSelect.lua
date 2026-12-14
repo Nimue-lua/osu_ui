@@ -8,6 +8,7 @@ local ModifierModel = require("sphere.models.ModifierModel")
 
 local BackButton = require("osu_ui_reborn.views.BackButton")
 local ChartInfoHeader = require("osu_ui_reborn.views.ChartInfoHeader")
+local ChartPreview = require("osu_ui_reborn.views.ChartPreview")
 local ChartTreeList = require("osu_ui_reborn.views.ChartTreeList")
 local ComboBox = require("osu_ui_reborn.views.ComboBox")
 local Dropdown = require("osu_ui_reborn.views.Dropdown")
@@ -93,6 +94,7 @@ local SCORE_SOURCES = {
 ---@field search string
 ---@field bottom gui.View
 ---@field background osu_ui_reborn.views.SelectBackground
+---@field chart_preview osu_ui_reborn.views.ChartPreview
 ---@field dim osu_ui_reborn.views.Rectangle
 ---@field dim_alpha number
 ---@field flash gui.View
@@ -127,6 +129,9 @@ function SongSelect:new(ui)
 	self.unsubscribers = {}
 
 	self.background = self.root:add(SelectBackground(api.media)):anchorFill(0, 0, 0, 0)
+	-- The Chart's video and notes preview, stretched over the background
+	-- image; the dim above it darkens all three together.
+	self.chart_preview = self.root:add(ChartPreview(api.media)):anchorFill(0, 0, 0, 0)
 	self.dim = self.root:add(Rectangle({0, 0, 0, 0}))
 	self.dim:anchorFill(0, 0, 0, 0)
 

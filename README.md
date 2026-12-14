@@ -22,7 +22,8 @@ This initial package contains:
   song select's exit animation (the panels slide out as it fades) under a spinning loading
   sprite while the Chart loads;
 - song select's background parallaxes opposite the cursor and dims to osu!'s level, easing in on
-  entry; changing the Chart flashes the screen white briefly, reveals the Chart info line by line
+  entry, with the selected Chart's video and notes preview on the current skin stretched over it;
+  changing the Chart flashes the screen white briefly, reveals the Chart info line by line
   and pops the ranked icon, as in osu!;
 - osu!'s options panel, from the main menu and song select: section tabs, search by typing, checkboxes,
   sliders, dropdowns, text boxes and buttons. The options are placeholders that are not saved or applied.
