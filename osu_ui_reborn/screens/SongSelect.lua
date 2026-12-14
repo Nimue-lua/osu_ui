@@ -218,7 +218,7 @@ function SongSelect:createBottom()
 	end)):setAlignment(0, 1):addPosition(470, 0)
 
 	-- Its bottom is 4 below the screen's, as in the legacy osu_ui.
-	self.player_info = bottom:add(PlayerInfo(self.ui.api.online))
+	self.player_info = bottom:add(PlayerInfo(self.ui.api.online, self.ui.api.scores, self.ui.config))
 	self.player_info:setAlignment(0, 1):addPosition(624, 4)
 
 	-- Children of the bottom bar, as in the legacy screen, so they slide with it on entry and exit.

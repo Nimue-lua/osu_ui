@@ -15,6 +15,7 @@ local PackageConfig = require("osu_ui_reborn.Config")
 ---@field step number?
 ---@field format (fun(value: number): string)? Slider value text.
 ---@field options osu_ui_reborn.views.Dropdown.Option[]? Dropdown items.
+---@field refresh_options (fun(): osu_ui_reborn.views.Dropdown.Option[])? Re-reads dropdown items when the panel shows.
 
 ---@class osu_ui_reborn.SettingsSections.Group
 ---@field name string
@@ -105,19 +106,20 @@ local function build(api, config)
 	end
 	-- Bound to the package config when there is one (the panel in game).
 	if config then
-		-- The boards are read when the panel is built; while offline only Local is offered.
-		local stats_options = {{label = "Local", value = "local"}}
-		for _, board in ipairs(api.online:getLeaderboards()) do
-			stats_options[#stats_options + 1] = {label = ("Online: %s"):format(board.name), value = ("online:%d"):format(board.id)}
+		-- The boards are re-read every time the panel shows: they are not
+		-- known yet when the screens are built, before connecting.
+		local function statsOptions()
+			local options = {{label = "Hidden", value = "hidden"}, {label = "Local", value = "local"}}
+			for _, board in ipairs(api.online:getLeaderboards()) do
+				options[#options + 1] = {label = ("Online: %s"):format(board.name), value = ("online:%d"):format(board.id)}
+			end
+			return options
 		end
-		general_groups[#general_groups + 1] = {name = "Song select", elements = {
-			boundCheckbox("Show online statistics",
-				function() return config:getBoolean(PackageConfig.keys.show_online_stats) end,
-				function(value) config:setBoolean(PackageConfig.keys.show_online_stats, value) end),
-			boundDropdown("Player statistics:", stats_options,
-				function() return config:getString(PackageConfig.keys.stats_source) end,
-				function(value) config:setString(PackageConfig.keys.stats_source, value) end),
-		}}
+		local stats_element = boundDropdown("Player statistics:", statsOptions(),
+			function() return config:getString(PackageConfig.keys.stats_source) end,
+			function(value) config:setString(PackageConfig.keys.stats_source, value) end)
+		stats_element.refresh_options = statsOptions
+		general_groups[#general_groups + 1] = {name = "Song select", elements = {stats_element}}
 	end
 
 	-- The scroll speed slider shows the value in the chosen type's scale, as in the default UI.

@@ -16,6 +16,9 @@ local function setup()
 	local SongSelect = require("osu_ui_reborn.screens.SongSelect")
 	local manager = ScreenManager()
 	local ui = {api = FakeGameApi(), screen_manager = manager}
+	local PackageConfig = require("osu_ui_reborn.Config")
+	local FakeFilesystem = require("fs.FakeFilesystem")
+	ui.config = PackageConfig(FakeFilesystem(), "config.json")
 	function ui:getBeat() return self.api.media:getBeat() end
 	function ui:setScreen(screen, keep) return manager:setScreen(screen, keep) end
 	function ui:loadSelectedChart() end
@@ -284,6 +287,45 @@ function test.main_logo_reappears_centred(t)
 	-- The slide spring froze when the menu was hidden; entering must snap it
 	-- back to the centre instead of resuming the slide.
 	t:aeq(main.logo.slide:get(), 0, 0.05, "logo centred on return")
+end
+
+---@param t testing.T
+function test.player_info_online_stats(t)
+	local manager, ui, main, select = setup()
+	local info = select.player_info
+	local PackageConfig = require("osu_ui_reborn.Config")
+	manager:setScreen(select)
+	step(manager, 0.5)
+
+	-- Default source: the first global leaderboard, whatever the score
+	-- source and selected Chart are.
+	t:eq(info.has_stats, true)
+	t:eq(info.performance_text, "Performance:31.70 RIZU")
+	t:eq(info.accuracy_text, "Accuracy:96.50%")
+	t:eq(info.level_text, "Lv52")
+	t:eq(info.rank_text, "#42")
+
+	ui.api.scores:setSource("online")
+	ui.api.scores:setSource("local")
+	step(manager, 0.2)
+	t:eq(info.performance_text, "Performance:31.70 RIZU", "score source does not drive the card")
+	t:eq(info.rank_text, "#42")
+
+	-- The config picker can point the card at the local profile instead:
+	-- no rank there, and the level faked from its play count.
+	ui.config:setString(PackageConfig.keys.stats_source, "local")
+	step(manager, 0.2)
+	t:eq(info.performance_text, "Performance:32.87 RIZU")
+	t:eq(info.accuracy_text, "Accuracy:96.84%")
+	t:eq(info.level_text, "Lv86")
+	t:eq(info.rank_text, "", "no rank on the local leaderboard")
+
+	-- The Hidden source hides the statistics again.
+	ui.config:setString(PackageConfig.keys.stats_source, "hidden")
+	t:eq(info.has_stats, false)
+	ui.config:setString(PackageConfig.keys.stats_source, "online:1")
+	t:eq(info.has_stats, true, "statistics return when unhidden")
+	t:eq(info.rank_text, "#42")
 end
 
 ---@param t testing.T

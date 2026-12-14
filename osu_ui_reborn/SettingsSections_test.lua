@@ -27,22 +27,27 @@ function test.online_stats_setting_is_bound(t)
 	local sections = SettingsSections.build(api, config)
 	local keys = PackageConfig.keys
 
-	local stats = assert(findElement(sections, "Show online statistics"))
-	t:eq(stats.value, true)
-	stats.set(false)
-	t:eq(config:getBoolean(keys.show_online_stats), false)
-	t:eq(stats.get(), false)
-
 	local source = assert(findElement(sections, "Player statistics:"))
+	t:eq(findElement(sections, "Show online statistics"), nil, "no separate show toggle")
+	t:eq(source.value, "online:1")
 	local values = {}
 	for _, option in ipairs(source.options) do
 		values[option.value] = true
 	end
+	t:assert(values["hidden"], "hidden is offered")
 	t:assert(values["local"], "local is offered")
 	t:assert(values["online:1"], "the first leaderboard is offered")
 	source.set("local")
 	t:eq(config:getString(keys.stats_source), "local")
 	t:eq(source.get(), "local")
+	-- Options are re-read when the panel shows, so boards that arrive after
+	-- the screens were built still appear.
+	t:assert(source.refresh_options ~= nil, "options refresh on show")
+	local refreshed = {}
+	for _, option in ipairs(source.refresh_options()) do
+		refreshed[option.value] = true
+	end
+	t:assert(refreshed["online:1"], "refresh still offers the first leaderboard")
 end
 
 function test.volume_sliders_are_bound(t)

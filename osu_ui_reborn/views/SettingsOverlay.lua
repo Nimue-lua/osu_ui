@@ -286,6 +286,10 @@ function SettingsOverlay:refreshBound()
 			element.value = element.get()
 			if OptionDropdown * view then
 				---@cast view osu_ui_reborn.views.settings.OptionDropdown
+				if element.refresh_options then
+					element.options = element.refresh_options()
+					view.dropdown:setOptions(element.options, element.value)
+				end
 				view:refresh()
 			end
 		end

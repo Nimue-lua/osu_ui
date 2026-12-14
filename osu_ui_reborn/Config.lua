@@ -2,8 +2,7 @@ local Config = require("rizu.config.Config")
 
 ---@class osu_ui_reborn.Config.Keys
 local keys = {
-	show_online_stats = "show_online_stats",
-	-- "local", or "online:<leaderboard id>".
+	-- "hidden", "local", or "online:<leaderboard id>".
 	stats_source = "stats_source",
 }
 
@@ -19,7 +18,6 @@ PackageConfig.keys = keys
 ---@param path string
 function PackageConfig:new(fs, path)
 	Config.new(self, fs, path)
-	self:setDefaultBoolean(keys.show_online_stats, true)
 	self:setDefaultString(keys.stats_source, "online:1")
 end
 
