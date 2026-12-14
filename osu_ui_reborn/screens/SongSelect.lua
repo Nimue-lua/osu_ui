@@ -23,6 +23,7 @@ local ScrollBar = require("osu_ui_reborn.views.ScrollBar")
 local SearchBar = require("osu_ui_reborn.views.SearchBar")
 local SelectLogo = require("osu_ui_reborn.views.SelectLogo")
 local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
+local Spectrum = require("osu_ui_reborn.views.Spectrum")
 local SpriteButton = require("osu_ui_reborn.views.SpriteButton")
 local TabButton = require("osu_ui_reborn.views.TabButton")
 local Resources = require("osu_ui_reborn.Resources")
@@ -144,6 +145,8 @@ function SongSelect:new(ui)
 	local logo_width, logo_height = Resources.sprites.logo:getDimensions()
 	-- Centered 64 from the right and 49 from the bottom edge.
 	logo:setAlignment(1, 1):addPosition(logo_width / 2 - 64, logo_height / 2 - 49)
+	-- Child of the logo, so the ring rides its slide and hover scale.
+	logo:add(Spectrum(api.media, logo_width * 0.47)):setAlignment(0.5, 0.5)
 	self.logo = logo
 
 	self.error_box = self.root:add(Rectangle({0, 0, 0, 0.8}))

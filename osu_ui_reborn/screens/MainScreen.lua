@@ -6,6 +6,7 @@ local CoverImage = require("osu_ui_reborn.views.CoverImage")
 local Logo = require("osu_ui_reborn.views.Logo")
 local MenuBars = require("osu_ui_reborn.views.MenuBars")
 local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
+local Spectrum = require("osu_ui_reborn.views.Spectrum")
 local Resources = require("osu_ui_reborn.Resources")
 
 ---@class osu_ui_reborn.screens.MainScreen : gui.Screen
@@ -42,6 +43,9 @@ function MainScreen:new(ui)
 		local chart = self.ui.api.charts:getSelectedChart()
 		return chart and chart.tempo
 	end))
+	-- Child of the logo, so the ring rides its slide, parallax and pulse scale.
+	local logo_width = Resources.sprites.logo:getDimensions()
+	self.logo:add(Spectrum(self.ui.api.media, logo_width * 0.47)):setAlignment(0.5, 0.5)
 
 	-- Stable places this at (2, 2) in its 480-high coordinate space.
 	self.root:add(Copyright()):setAlignment(0, 1):addPosition(3.2, -3.2)
@@ -87,6 +91,8 @@ function MainScreen:receive(event, modifiers)
 end
 
 function MainScreen:enter()
+	-- The preview plays here too, as in the default UI: the logo pulse and the spectrum ring follow it.
+	self.ui.api.media:startPreview()
 	self.logo:snapToCenter()
 	self.root:clearTransforms():setOpacity(0):fadeIn(0.4, "OutQuint")
 end
