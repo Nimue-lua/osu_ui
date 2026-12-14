@@ -1,11 +1,10 @@
 local utf8 = require("utf8")
 local Screen = require("gui.Screen")
-local Background = require("ui.views.Background")
+local Painter = require("gui.Painter")
 local Image = require("ui.views.Image")
 local View = require("gui.View")
 local ChartviewFormatter = require("ui.formatters.ChartviewFormatter")
 local ModifierModel = require("sphere.models.ModifierModel")
-local Settings = require("rizu.config.Settings")
 
 local BackButton = require("osu_ui_reborn.views.BackButton")
 local ChartInfoHeader = require("osu_ui_reborn.views.ChartInfoHeader")
@@ -18,6 +17,7 @@ local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
 local PlayerInfo = require("osu_ui_reborn.views.PlayerInfo")
 local Rectangle = require("osu_ui_reborn.views.Rectangle")
 local ScoreList = require("osu_ui_reborn.views.ScoreList")
+local SelectBackground = require("osu_ui_reborn.views.SelectBackground")
 local ScrollBar = require("osu_ui_reborn.views.ScrollBar")
 local SearchBar = require("osu_ui_reborn.views.SearchBar")
 local SelectLogo = require("osu_ui_reborn.views.SelectLogo")
@@ -37,6 +37,14 @@ local TREE_SLIDE_DISTANCE = 640
 local SCORE_SLIDE_DISTANCE = 450
 local ENTER_TIME = 0.7
 local EXIT_TIME = 0.4
+-- osu!stable dims the background to BackgroundAlpha 0.6 on entering a mode
+-- (blackness 0.4, approached 4% of the remaining difference per 60fps frame)
+-- and flashes an additive white overlay at 0.1 alpha on Chart change, fading
+-- linearly over 500 ms.
+local DIM_TARGET = 0.4
+local DIM_RATE = 0.04
+local FLASH_ALPHA = 0.1
+local FLASH_TIME = 0.5
 local TABS_SPACING = 118
 -- The chart list scrolls back to the selection when the pointer returns to
 -- the left part of the screen.
@@ -84,8 +92,11 @@ local SCORE_SOURCES = {
 ---@field sort_options osu_ui_reborn.views.Dropdown.Option[]
 ---@field search string
 ---@field bottom gui.View
+---@field background osu_ui_reborn.views.SelectBackground
 ---@field dim osu_ui_reborn.views.Rectangle
+---@field dim_alpha number
 ---@field flash gui.View
+---@field flash_age number
 ---@field header osu_ui_reborn.views.ChartInfoHeader
 ---@field diff_table osu_ui_reborn.views.DiffTable
 ---@field search_bar osu_ui_reborn.views.SearchBar
@@ -95,7 +106,6 @@ local SCORE_SOURCES = {
 ---@field score_source_combo osu_ui_reborn.views.Dropdown
 ---@field collection_combo osu_ui_reborn.views.ComboBox
 ---@field tabs osu_ui_reborn.views.TabButton[]
----@field change_time number
 ---@field in_return_area boolean
 ---@field error_box osu_ui_reborn.views.Rectangle
 ---@field error_label osu_ui_reborn.views.Label
@@ -111,11 +121,12 @@ function SongSelect:new(ui)
 	self.ui = ui
 	local api = ui.api
 	self.chartview_formatter = ChartviewFormatter(api.charts:getSelectedChart(), api.settings)
-	self.change_time = -math.huge
+	self.flash_age = math.huge
+	self.dim_alpha = 0
 	self.in_return_area = false
 	self.unsubscribers = {}
 
-	self.root:add(Background(api.media)):anchorFill(0, 0, 0, 0)
+	self.background = self.root:add(SelectBackground(api.media)):anchorFill(0, 0, 0, 0)
 	self.dim = self.root:add(Rectangle({0, 0, 0, 0}))
 	self.dim:anchorFill(0, 0, 0, 0)
 
@@ -136,8 +147,15 @@ function SongSelect:new(ui)
 	self.error_label:anchorFill(24, 12, 24, 12)
 	self.error_time = -math.huge
 
-	self.flash = self.root:add(Rectangle({1, 1, 1, 1}))
+	-- Additive white, as osu!stable's whiteOverlay; the renderer resets the blend mode per view.
+	self.flash = self.root:add(View())
 	self.flash:anchorFill(0, 0, 0, 0):setOpacity(0)
+	self.flash:setDraw(function()
+		love.graphics.setBlendMode("add")
+		Painter.setColorRgb(1, 1, 1, 1)
+		Resources.sprites.pixel:draw(0, 0, 0, self.flash.width, self.flash.height)
+		love.graphics.setBlendMode("alpha")
+	end)
 
 	self.settings_overlay = self.root:add(SettingsOverlay())
 end
@@ -371,7 +389,7 @@ function SongSelect:enter()
 	self.unsubscribers = {
 		api.charts:on("selection_changed", function(chart)
 			self:bindChartview(chart)
-			self.change_time = love.timer.getTime()
+			self.flash_age = 0
 		end),
 		api.scores:on("scores_changed", function(loading)
 			self.score_list:setLoading(loading)
@@ -396,6 +414,8 @@ function SongSelect:enter()
 	api.scores:refresh()
 	self.score_list:reload()
 	self:bindChartview(api.charts:getSelectedChart())
+	self.dim_alpha = 0
+	self.flash_age = 0
 	self:syncSort()
 	self:syncCollections()
 
@@ -508,10 +528,11 @@ end
 function SongSelect:update(dt)
 	Screen.update(self, dt)
 
-	self.dim.color[4] = self.ui.api.settings:getNumber(Settings.keys.graphics.dim_select)
+	self.dim_alpha = self.dim_alpha + (DIM_TARGET - self.dim_alpha) * DIM_RATE * math.min(1, dt * 60)
+	self.dim.color[4] = self.dim_alpha
 
-	local progress = math.min(1, (love.timer.getTime() - self.change_time) * 3)
-	self.flash:setOpacity((1 - progress ^ 3) * 0.05)
+	self.flash_age = self.flash_age + dt
+	self.flash:setOpacity(math.max(0, 1 - self.flash_age / FLASH_TIME) * FLASH_ALPHA)
 	self.error_box:setOpacity(math.min(1, math.max(0, 4 - (love.timer.getTime() - self.error_time))))
 
 	local mouse_x, mouse_y = love.mouse.getPosition()

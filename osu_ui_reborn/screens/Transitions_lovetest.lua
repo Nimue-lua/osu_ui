@@ -115,4 +115,42 @@ function test.tree_fades_out_and_back(t)
 	t:eq(tree.list_fading_out, false)
 end
 
+---@param t testing.T
+function test.select_background_dim_flash_and_reveal(t)
+	local manager, ui, main, select = setup()
+	manager:setScreen(select)
+
+	-- The dim has not started yet on entry.
+	t:eq(select.dim_alpha, 0)
+
+	step(manager, 0.25)
+	-- Dim eases toward osu!'s 0.4 but is not there yet; the flash (0.1 at entry) is halfway out.
+	t:assert(select.dim_alpha > 0.12 and select.dim_alpha < 0.25, "dim eased partway")
+	t:aeq(select.flash.opacity, 0.05, 0.01)
+	-- The Chart info reveals line by line, each starting after its delay.
+	local alphas = select.header.alphas
+	t:aeq(alphas[1], 0.625, 0.02)
+	t:aeq(alphas[2], 0.375, 0.02)
+	t:aeq(alphas[3], 0.125, 0.02)
+	t:aeq(alphas[4], 0.1, 0.02)
+	t:eq(alphas[5], 0, "last line has not started revealing")
+
+	step(manager, 1.25)
+	t:aeq(select.dim_alpha, 0.4, 0.03, "dim reached osu!'s level")
+	t:eq(select.flash.opacity, 0, "flash faded out")
+	for i = 1, 5 do
+		t:eq(select.header.alphas[i], 1, "line " .. i .. " revealed")
+	end
+
+	-- Parallax: 1.01 overscan, and the offset sits opposite the cursor.
+	local background = select.background
+	t:eq(background.parallax_scale, 1.01)
+	local mouse_x, mouse_y = love.mouse.getPosition()
+	local local_x, local_y = background.world_transform:inverseTransformPoint(mouse_x, mouse_y)
+	local norm_x = math.max(-1, math.min(1, local_x / background.width * 2 - 1))
+	local norm_y = math.max(-1, math.min(1, local_y / background.height * 2 - 1))
+	t:aeq(background.parallax_x, -norm_x * (background.width / background.height) * 768 / 360, 0.01)
+	t:aeq(background.parallax_y, -norm_y * 768 / 360, 0.01)
+end
+
 return test

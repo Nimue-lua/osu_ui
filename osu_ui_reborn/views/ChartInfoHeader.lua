@@ -3,8 +3,17 @@ local Painter = require("gui.Painter")
 
 local Resources = require("osu_ui_reborn.Resources")
 
--- Seconds each line takes to fade in after the Chart changes, as in the legacy UI.
-local FADE_TIMES = {0.2, 0.25, 0.3, 0.4, 0.5}
+-- osu!stable reveals each line with a linear fade that starts after a delay:
+-- details..details6 start at 0/100/200/200/300/300 ms and take 400/400/400/500/500/500 ms.
+local REVEAL = {
+	{delay = 0, duration = 0.4},
+	{delay = 0.1, duration = 0.4},
+	{delay = 0.2, duration = 0.4},
+	{delay = 0.2, duration = 0.5},
+	{delay = 0.3, duration = 0.5},
+}
+local ICON_FADE = 0.4
+local lg = love.graphics
 
 ---The Chart name, source and facts in the top left corner.
 ---@class osu_ui_reborn.views.ChartInfoHeader : gui.View
@@ -12,6 +21,7 @@ local FADE_TIMES = {0.2, 0.25, 0.3, 0.4, 0.5}
 ---@field lines string[]
 ---@field ranked boolean
 ---@field age number
+---@field alphas number[]
 local ChartInfoHeader = View + {}
 
 function ChartInfoHeader:new()
@@ -19,6 +29,7 @@ function ChartInfoHeader:new()
 	self.lines = {"", "", "", "", ""}
 	self.ranked = false
 	self.age = math.huge
+	self.alphas = {1, 1, 1, 1, 1}
 	self.fonts = {
 		Resources.getFont(25),
 		Resources.getFont(16),
@@ -59,21 +70,40 @@ function ChartInfoHeader:bind(cvf)
 	}
 	self.ranked = cvf:isRanked()
 	self.age = 0
+	self.alphas = {0, 0, 0, 0, 0}
 end
 
 ---@param dt number
 function ChartInfoHeader:update(dt)
 	self.age = self.age + dt
+	for i, reveal in ipairs(REVEAL) do
+		self.alphas[i] = math.max(0, math.min(1, (self.age - reveal.delay) / reveal.duration))
+	end
 end
 
 function ChartInfoHeader:draw()
 	local icon = Resources.sprites[self.ranked and "selection-ranked" or "selection-unranked"]
 	local iw, ih = icon:getDimensions()
-	Painter.setColorRgb(1, 1, 1, math.min(1, self.age / FADE_TIMES[1]))
+	Painter.setColorRgb(1, 1, 1, math.min(1, self.age / ICON_FADE))
+	-- osu!stable pops the ranked icon: scale 0.92 -> 1.4 over 200 ms, then 1.4 -> 1
+	-- over another 200 ms, both with InQuad easing.
+	local scale = 1
+	if self.ranked and self.age < 0.2 then
+		local t = self.age / 0.2
+		scale = 0.92 + 0.48 * t * t
+	elseif self.ranked and self.age < 0.4 then
+		local t = (self.age - 0.2) / 0.2
+		scale = 1.4 - 0.4 * t * t
+	end
+	lg.push("transform")
+	lg.translate(19, 19)
+	lg.scale(scale, scale)
+	lg.translate(-19, -19)
 	icon:draw(19 - iw / 2, 19 - ih / 2)
+	lg.pop()
 
 	for i, line in ipairs(self.lines) do
-		Painter.setColorRgb(1, 1, 1, math.min(1, self.age / FADE_TIMES[i]))
+		Painter.setColorRgb(1, 1, 1, self.alphas[i])
 		self.fonts[i]:print(line, self.xs[i], self.ys[i])
 	end
 end
