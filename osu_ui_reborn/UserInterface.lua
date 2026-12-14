@@ -1,5 +1,9 @@
 local RizuUserInterface = require("rizu.app.UserInterface")
 local ScreenManager = require("ui.ScreenManager")
+local LoveFilesystem = require("fs.LoveFilesystem")
+local Path = require("Path")
+
+local PackageConfig = require("osu_ui_reborn.Config")
 
 local MainScreen = require("osu_ui_reborn.screens.MainScreen")
 local SongSelect = require("osu_ui_reborn.screens.SongSelect")
@@ -19,6 +23,7 @@ local TARGET_HEIGHT = 768
 ---@field gameplay osu_ui_reborn.screens.Gameplay
 ---@field result osu_ui_reborn.screens.Result
 ---@field autoplay boolean The play in progress was started with autoplay.
+---@field config osu_ui_reborn.Config
 ---@field transition_overlay osu_ui_reborn.screens.TransitionOverlay
 ---@field loading boolean A Chart or a score is being loaded.
 ---@field rebuilding boolean The screens are being replaced: leaving them is not leaving the play.
@@ -33,6 +38,7 @@ UserInterface.display_name = "osu! UI Reborn"
 ---@param mount_path string
 function UserInterface:new(game, mount_path)
 	RizuUserInterface.new(self, game, mount_path, ScreenManager())
+	self.config = PackageConfig(LoveFilesystem(), tostring(Path(mount_path) .. "config.json"))
 	self.autoplay = false
 	self.loading = false
 	self.rebuilding = false
@@ -95,6 +101,7 @@ function UserInterface:showResult(from_play)
 end
 
 function UserInterface:load()
+	self.config:load()
 	Resources.load(self.mount_path)
 
 	local width, height = love.graphics.getDimensions()
@@ -120,6 +127,7 @@ function UserInterface:draw()
 end
 
 function UserInterface:unload()
+	self.config:save()
 	RizuUserInterface.unload(self)
 	Resources.unload()
 end

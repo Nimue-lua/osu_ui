@@ -26,7 +26,7 @@ This initial package contains:
   changing the Chart flashes the screen white briefly, reveals the Chart info line by line
   and pops the ranked icon, as in osu!;
 - osu!'s options panel, from the main menu and song select: section tabs, search by typing, checkboxes,
-  sliders, dropdowns, text boxes and buttons. The options are placeholders that are not saved or applied.
+  sliders and dropdowns. Only settings that are saved and applied are shown.
 
 It talks to the game only through `ui.api` (see `rizu/api/`).
 

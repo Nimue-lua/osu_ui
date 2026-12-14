@@ -162,7 +162,7 @@ function SongSelect:new(ui)
 		love.graphics.setBlendMode("alpha")
 	end)
 
-	self.settings_overlay = self.root:add(SettingsOverlay())
+	self.settings_overlay = self.root:add(SettingsOverlay(api, ui.config))
 end
 
 ---Shows why a Chart or a score could not be loaded, for a few seconds.

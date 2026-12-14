@@ -1,16 +1,20 @@
+local ScrollSpeed = require("rizu.gameplay.ScrollSpeed")
+local Settings = require("rizu.config.Settings")
+
+local PackageConfig = require("osu_ui_reborn.Config")
+
 ---@class osu_ui_reborn.SettingsSections.Element
----@field type "checkbox"|"slider"|"dropdown"|"textbox"|"button"|"text"
+---@field type "checkbox"|"slider"|"dropdown"
 ---@field label string
 ---@field tooltip string? Lines break only at "\n".
----@field value any Placeholder state until the options are connected to the config.
+---@field value any Current value, initialised from get() and written through set().
+---@field get (fun(): any)? Reads the real value of the setting.
+---@field set (fun(value: any))? Writes the real value of the setting.
 ---@field min number? Slider range.
 ---@field max number?
 ---@field step number?
 ---@field format (fun(value: number): string)? Slider value text.
 ---@field options osu_ui_reborn.views.Dropdown.Option[]? Dropdown items.
----@field password boolean? Textbox hides its text.
----@field color gui.Color? Button color.
----@field on_click fun()? Button action.
 
 ---@class osu_ui_reborn.SettingsSections.Group
 ---@field name string
@@ -20,9 +24,6 @@
 ---@field name string
 ---@field icon string FontAwesome glyph.
 ---@field groups osu_ui_reborn.SettingsSections.Group[]
-
-local RED = {0.91, 0.19, 0, 1}
-local PINK = {0.84, 0.38, 0.47, 1}
 
 ---@param v number
 ---@return string
@@ -36,236 +37,198 @@ local function ms(v)
 	return ("%dms"):format(v * 1000)
 end
 
----@param v number
----@return string
-local function seconds(v)
-	return ("%0.01f seconds"):format(v)
-end
+---@param api rizu.api.GameApi
+---@param config osu_ui_reborn.Config?
+---@return osu_ui_reborn.SettingsSections.Section[]
+local function build(api, config)
+	local settings = api.settings
+	local audio_keys = Settings.keys.audio
+	local gameplay_keys = Settings.keys.gameplay
+	local graphics_keys = Settings.keys.graphics
+	local misc_keys = Settings.keys.misc
+	-- Tempo factor and input offset only take effect while cheats are enabled, as in the default UI.
+	local cheats_enabled = settings:getBoolean(misc_keys.enable_cheats)
 
----@param label string
----@param value boolean
----@param tooltip string?
----@return osu_ui_reborn.SettingsSections.Element
-local function checkbox(label, value, tooltip)
-	return {type = "checkbox", label = label, value = value, tooltip = tooltip}
-end
-
----@param label string
----@param value number
----@param min number
----@param max number
----@param step number
----@param format (fun(value: number): string)?
----@return osu_ui_reborn.SettingsSections.Element
-local function slider(label, value, min, max, step, format)
-	return {type = "slider", label = label, value = value, min = min, max = max, step = step, format = format}
-end
-
----@param label string
----@param labels string[] Option labels; each option's value is its label.
----@param value string?
----@return osu_ui_reborn.SettingsSections.Element
-local function dropdown(label, labels, value)
-	local options = {}
-	for i, text in ipairs(labels) do
-		options[i] = {label = text, value = text}
+	---@param label string
+	---@param key string
+	---@param format (fun(value: number): string)?
+	---@return osu_ui_reborn.SettingsSections.Element
+	local function boundSlider(label, key, format)
+		local definition = settings:getDefinition(key)
+		local function read()
+			return settings:getNumber(key)
+		end
+		return {type = "slider", label = label, min = definition.min, max = definition.max, step = definition.step,
+			format = format, get = read, set = function(value) settings:setNumber(key, value) end, value = read()}
 	end
-	return {type = "dropdown", label = label, options = options, value = value or labels[1]}
+
+	---@param label string
+	---@param get fun(): any
+	---@param set fun(value: any)
+	---@return osu_ui_reborn.SettingsSections.Element
+	local function boundCheckbox(label, get, set)
+		return {type = "checkbox", label = label, get = get, set = set, value = get()}
+	end
+
+	---@param label string
+	---@param key string
+	---@return osu_ui_reborn.SettingsSections.Element
+	local function settingCheckbox(label, key)
+		return boundCheckbox(label,
+			function() return settings:getBoolean(key) end,
+			function(value) settings:setBoolean(key, value) end)
+	end
+
+	---@param label string
+	---@param options osu_ui_reborn.views.Dropdown.Option[]
+	---@param get fun(): any
+	---@param set fun(value: any)
+	---@return osu_ui_reborn.SettingsSections.Element
+	local function boundDropdown(label, options, get, set)
+		return {type = "dropdown", label = label, options = options, get = get, set = set, value = get()}
+	end
+
+	local general_groups = {
+		{name = "User interface", elements = {}},
+	}
+	do
+		local interface_options = {}
+		for _, user_interface in ipairs(api.app:getUserInterfaces()) do
+			interface_options[#interface_options + 1] = {label = user_interface.display_name, value = user_interface.name}
+		end
+		general_groups[1].elements[1] = boundDropdown("User interface:", interface_options,
+			function() return settings:getString(Settings.keys.user_interface) end,
+			function(value)
+				api.app:setUserInterface(value)
+				api.app:requestReload()
+			end)
+	end
+	-- Bound to the package config when there is one (the panel in game).
+	if config then
+		-- The boards are read when the panel is built; while offline only Local is offered.
+		local stats_options = {{label = "Local", value = "local"}}
+		for _, board in ipairs(api.online:getLeaderboards()) do
+			stats_options[#stats_options + 1] = {label = ("Online: %s"):format(board.name), value = ("online:%d"):format(board.id)}
+		end
+		general_groups[#general_groups + 1] = {name = "Song select", elements = {
+			boundCheckbox("Show online statistics",
+				function() return config:getBoolean(PackageConfig.keys.show_online_stats) end,
+				function(value) config:setBoolean(PackageConfig.keys.show_online_stats, value) end),
+			boundDropdown("Player statistics:", stats_options,
+				function() return config:getString(PackageConfig.keys.stats_source) end,
+				function(value) config:setString(PackageConfig.keys.stats_source, value) end),
+		}}
+	end
+
+	-- The scroll speed slider shows the value in the chosen type's scale, as in the default UI.
+	---@type osu_ui_reborn.SettingsSections.Element
+	local speed_element
+	local function syncSpeedElement()
+		local speed_type = settings:getChoice(gameplay_keys.speed_type)
+		local range = assert(ScrollSpeed.ranges[speed_type])
+		speed_element.min = range[1]
+		speed_element.max = range[2]
+		speed_element.step = range[3]
+		speed_element.value = ScrollSpeed.toDisplay(speed_type, settings:getNumber(gameplay_keys.speed))
+	end
+	speed_element = {
+		type = "slider",
+		label = "Scroll speed:",
+		format = function(value)
+			local speed_type = settings:getChoice(gameplay_keys.speed_type)
+			return assert(ScrollSpeed.formats[speed_type]):format(value)
+		end,
+		get = function()
+			syncSpeedElement()
+			return speed_element.value
+		end,
+		set = function(value)
+			local speed_type = settings:getChoice(gameplay_keys.speed_type)
+			settings:setNumber(gameplay_keys.speed, ScrollSpeed.toCanonical(speed_type, value))
+		end,
+	}
+	syncSpeedElement()
+
+	local scroll_elements = {
+		boundDropdown("Scroll speed type:", {{label = "osu!", value = "osu"}, {label = "Rizu", value = "default"}},
+			function() return settings:getChoice(gameplay_keys.speed_type) end,
+			function(value)
+				settings:setChoice(gameplay_keys.speed_type, value)
+				syncSpeedElement()
+			end),
+	}
+	if cheats_enabled then
+		scroll_elements[#scroll_elements + 1] = boundDropdown("Tempo factor",
+			{{label = "Average", value = "average"}, {label = "Primary", value = "primary"},
+				{label = "Minimum", value = "minimum"}, {label = "Maximum", value = "maximum"}},
+			function() return settings:getChoice(gameplay_keys.tempo_factor) end,
+			function(value) settings:setChoice(gameplay_keys.tempo_factor, value) end)
+	end
+	scroll_elements[#scroll_elements + 1] = speed_element
+	scroll_elements[#scroll_elements + 1] = boundCheckbox("Constant scroll speed",
+		function() return api.play:getToggle("constant_scroll") end,
+		function(value) api.play:setToggle("constant_scroll", value) end)
+	scroll_elements[#scroll_elements + 1] = settingCheckbox("Scale scroll speed with rate", gameplay_keys.scale_speed)
+
+	-- Both playback modes are kept in sync, as in the default UI's offset section.
+	local universal_offset = boundSlider("Universal offset:", gameplay_keys.offset_audio_mode.bass_sample, ms)
+	universal_offset.set = function(value)
+		settings:setNumber(gameplay_keys.offset_audio_mode.bass_sample, value)
+		settings:setNumber(gameplay_keys.offset_audio_mode.bass_fx_tempo, value)
+	end
+
+	local input_offset_elements = {}
+	if cheats_enabled then
+		input_offset_elements[#input_offset_elements + 1] =
+			boundSlider("Input offset:", gameplay_keys.offset_input, ms)
+	end
+
+	-- Bound values are re-read from the settings on every build and on every show of the panel
+	-- (see SettingsOverlay:refreshBound).
+	local sections = {
+		{name = "General", icon = "\u{f013}", groups = general_groups},
+		{name = "Graphics", icon = "\u{f108}", groups = {
+			{name = "Renderer", elements = {
+				boundDropdown("Vsync:", {{label = "Enabled", value = 1}, {label = "Disabled", value = 0},
+						{label = "Adaptive", value = -1}},
+					function() return settings:getNumber(graphics_keys.vsync) end,
+					function(value) settings:setNumber(graphics_keys.vsync, value) end),
+				boundSlider("Frame limiter:", graphics_keys.fps, function(v) return ("%i FPS"):format(v) end),
+				settingCheckbox("Unlimited FPS", graphics_keys.unlimited_fps),
+				settingCheckbox("Vsync in menus", graphics_keys.vsync_on_select),
+			}},
+		}},
+		{name = "Gameplay", icon = "\u{f10c}", groups = {
+			{name = "Scroll speed", elements = scroll_elements},
+		}},
+		{name = "Audio", icon = "\u{f026}", groups = {
+			{name = "Volume", elements = {
+				boundSlider("Master:", audio_keys.volume_master, percent),
+				boundSlider("Music:", audio_keys.volume_music, percent),
+				boundSlider("Effect:", audio_keys.volume_keysounds, percent),
+				boundSlider("User Interface:", audio_keys.volume_ui, percent),
+			}},
+			{name = "Offset adjustment", elements = {
+				universal_offset,
+			}},
+			{name = "Offset adjustment for chart formats", elements = {
+				boundSlider("osu", gameplay_keys.offset_format.osu, ms),
+				boundSlider("qua", gameplay_keys.offset_format.quaver, ms),
+				boundSlider("sm", gameplay_keys.offset_format.stepmania, ms),
+				boundSlider("ksh", gameplay_keys.offset_format.ksm, ms),
+			}},
+		}},
+	}
+	if #input_offset_elements > 0 then
+		sections[#sections + 1] = {name = "Input", icon = "\u{f11b}", groups = {
+			{name = "Offset adjustment", elements = input_offset_elements},
+		}}
+	end
+	return sections
 end
 
----@param label string
----@param color gui.Color?
----@return osu_ui_reborn.SettingsSections.Element
-local function button(label, color)
-	return {type = "button", label = label, color = color}
-end
-
----@param label string
----@param value string?
----@param password boolean?
----@return osu_ui_reborn.SettingsSections.Element
-local function textbox(label, value, password)
-	return {type = "textbox", label = label, value = value or "", password = password}
-end
-
----@param label string
----@return osu_ui_reborn.SettingsSections.Element
-local function text(label)
-	return {type = "text", label = label}
-end
-
--- Module state, so placeholder values survive the screen rebuilds on window resize.
----@type osu_ui_reborn.SettingsSections.Section[]
-local SettingsSections = {
-	{name = "General", icon = "\u{f013}", groups = {
-		{name = "Sign in", elements = {
-			textbox("Email"),
-			textbox("Password", "", true),
-			button("Sign In"),
-			button("Create an account"),
-		}},
-		{name = "Language", elements = {
-			dropdown("Select language:", {"English", "Español", "Русский", "日本語"}),
-		}},
-		{name = "Updates", elements = {
-			checkbox("Auto update", true),
-			text("Rizu is up-to-date!"),
-			button("Open Rizu folder"),
-		}},
-		{name = "Main menu", elements = {
-			checkbox("Disable intro", false),
-			checkbox("Menu tips", true),
-		}},
-		{name = "Song select", elements = {
-			dropdown("Difficulty calculator:", {"ENPS", "OSU", "MSD", "USER"}, "MSD"),
-			slider("Background dim:", 0.3, 0, 1, 0.01, percent),
-			checkbox("Display difficulty table", true),
-			checkbox("Show thumbnails", false),
-			checkbox("Beatmap preview", true),
-			checkbox("Precise rates (0.025x)", false),
-		}},
-		{name = "Result screen", elements = {
-			slider("Background dim:", 0.5, 0, 1, 0.01, percent),
-			checkbox("Always display scores", false),
-			checkbox("Display judgment name", true),
-			checkbox("Display difficulty and rate", true),
-			checkbox("Display hit graph", true),
-		}},
-	}},
-	{name = "Graphics", icon = "\u{f108}", groups = {
-		{name = "Renderer", elements = {
-			dropdown("MSAA:", {"0", "1", "2", "4"}),
-			dropdown("Vsync:", {"Enabled", "Disabled", "Adaptive"}, "Disabled"),
-			slider("Frame limiter:", 240, 64, 1024, 4, function(v) return ("%i FPS"):format(v) end),
-			checkbox("Unlimited FPS", false),
-			checkbox("Show FPS counter", false),
-			checkbox("Vsync in menus", true),
-		}},
-		{name = "Layout", elements = {
-			dropdown("Resolution:", {"1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440"}, "1920x1080"),
-			dropdown("Fullscreen type", {"Desktop", "Exclusive"}),
-			checkbox("Fullscreen mode", false),
-		}},
-		{name = "Details", elements = {
-			checkbox("Copy screenshots to clipboard", false),
-			checkbox("Background video", true),
-			checkbox("Background image", true),
-			checkbox("Enable blur", false),
-			slider("Blur quality", 0.3, 0.1, 0.7, 0.01, function(v) return ("%0.02f"):format(v) end),
-		}},
-	}},
-	{name = "Gameplay", icon = "\u{f10c}", groups = {
-		{name = "Screen", elements = {
-			checkbox("Gameplay letterboxing", false, "Always use the full native resolution but display gameplay in a"
-				.. " smaller centered portion of the screen.\nUseful to get the low latency of full screen with a"
-				.. " smaller game resolution."),
-			slider("Background dim:", 0.8, 0, 1, 0.01, percent),
-		}},
-		{name = "Scroll speed", elements = {
-			dropdown("Scroll speed type:", {"osu!", "Rizu"}),
-			dropdown("Tempo factor", {"Average", "Primary", "Minimum", "Maximum"}),
-			slider("Scroll speed:", 25, 1, 40, 1, function(v) return ("%0.02f"):format(v) end),
-			checkbox("Constant scroll speed", false),
-			checkbox("Taiko SV", false),
-			checkbox("Scale scroll speed with rate", false),
-		}},
-		{name = "Scoring", elements = {
-			checkbox("Override score system", false),
-			checkbox("Nearest input", false),
-			dropdown("Score system:", {"osu!mania V1", "osu!mania V2", "Etterna", "Quaver", "LR2"}),
-			slider("Judgement:", 8, 0, 10, 0.1, function(v) return ("OD %g"):format(v) end),
-		}},
-		{name = "Timings", elements = {
-			slider("Preparation time", 1, 0.5, 3, 0.1, seconds),
-			slider("Time before restart", 0.5, 0, 3, 0.1, seconds),
-			slider("Time before pause", 0, 0, 3, 0.1, seconds),
-		}},
-		{name = "Health", elements = {
-			dropdown("Action on fail:", {"None", "Pause", "Quit"}),
-			slider("Max health:", 20, 1, 100, 1),
-			checkbox("Auto shift", false),
-		}},
-	}},
-	{name = "Audio", icon = "\u{f026}", groups = {
-		{name = "Volume", elements = {
-			slider("Master:", 1, 0, 1, 0.01, percent),
-			slider("Music:", 0.8, 0, 1, 0.01, percent),
-			slider("Effect:", 0.8, 0, 1, 0.01, percent),
-			slider("User Interface:", 0.5, 0, 1, 0.01, percent),
-			checkbox("Rate changes pitch", false, "Changing the speed of the music will also change its pitch."),
-			checkbox("Auto key sound", false, "Hitsounds play in perfect sync with the music,\nno matter how early"
-				.. " or late you press a note."),
-			checkbox("MIDI constant volume", false),
-			checkbox("Mute game when game window is not focused", false),
-		}},
-		{name = "Device", elements = {
-			slider("Update period:", 5, 1, 50, 1),
-			slider("Buffer length:", 10, 1, 50, 1),
-			slider("Adjust rate:", 0.1, 0, 1, 0.01, function(v) return ("%0.02f"):format(v) end),
-			button("Apply"),
-			button("Reset"),
-		}},
-		{name = "Offset adjustment", elements = {
-			slider("Universal offset:", 0, -0.3, 0.3, 0.001, ms),
-		}},
-		{name = "Offset adjustment for chart formats", elements = {
-			slider("osu", 0, -0.3, 0.3, 0.001, ms),
-			slider("qua", 0, -0.3, 0.3, 0.001, ms),
-			slider("sm", 0, -0.3, 0.3, 0.001, ms),
-			slider("ksh", 0, -0.3, 0.3, 0.001, ms),
-		}},
-	}},
-	{name = "Skin", icon = "\u{f1fc}", groups = {
-		{name = "Skin", elements = {
-			dropdown("Current skin:", {"[4K] Default", "[4K] osu!", "[7K] Default", "[7K] osu!"}),
-			button("Preview gameplay", PINK),
-			button("Change skin settings"),
-			button("Open current skin folder"),
-			slider("LN shortening:", 0, -300, 0, 10, function(v) return ("%ims"):format(v) end),
-		}},
-		{name = "Cursor", elements = {
-			slider("Cursor size:", 1, 0.1, 2, 0.01, function(v) return ("%0.02fx"):format(v) end),
-			slider("Trail density:", 10, 1, 30, 1),
-			slider("Trail quality:", 100, 10, 400, 10),
-			slider("Trail lifetime:", 5, 1, 10, 1),
-			dropdown("Trail style:", {"Vanishing", "Shrinking"}),
-			checkbox("Show trail", true),
-		}},
-		{name = "3D camera", elements = {
-			text("Controls:\nF9 - enter camera mode.\nF10 - reset\nWASD - forward/left/right/back.\nSHIFT/SPACE - up/down."
-				.. "\nLeft mouse button - rotate"),
-			checkbox("Enable 3D camera", false),
-			checkbox("Allow rotation of X coordinate", false),
-			checkbox("Allow rotation of Y coordinate", false),
-		}},
-	}},
-	{name = "Input", icon = "\u{f11b}", groups = {
-		{name = "Keyboard", elements = {
-			button("Rizu layout"),
-			checkbox("Threaded input", false),
-		}},
-		{name = "Offset adjustment", elements = {
-			slider("Input offset:", 0, -0.3, 0.3, 0.001, ms),
-			slider("Visual offset:", 0, -0.3, 0.3, 0.001, ms),
-			checkbox("Multiply input offset by music speed", false),
-			checkbox("Multiply visual offset by music speed", false),
-		}},
-	}},
-	{name = "Online", icon = "\u{f0ac}", groups = {
-		{name = "Online", elements = {
-			dropdown("Leaderboard:", {"Global", "Friends", "Country"}),
-		}},
-	}},
-	{name = "Maintenance", icon = "\u{f0ad}", groups = {
-		{name = "Other", elements = {
-			textbox("Offline nickname", "Guest"),
-			button("Apply"),
-		}},
-		{name = "Maintenance", elements = {
-			button("Recalculate cache", RED),
-			button("Recalculate scores", RED),
-		}},
-	}},
-}
+---@class osu_ui_reborn.SettingsSections
+---@field build fun(api: rizu.api.GameApi, config: osu_ui_reborn.Config?): osu_ui_reborn.SettingsSections.Section[]
+local SettingsSections = {build = build}
 
 return SettingsSections

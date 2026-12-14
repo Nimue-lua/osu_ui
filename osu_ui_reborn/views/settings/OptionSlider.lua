@@ -42,6 +42,7 @@ function OptionSlider:setValue(value)
 	local element = self.element
 	value = element.min + math.floor((value - element.min) / element.step + 0.5) * element.step
 	element.value = math.min(math.max(value, element.min), element.max)
+	if element.set then element.set(element.value) end
 end
 
 ---Moves the value by one step, for the arrow keys.

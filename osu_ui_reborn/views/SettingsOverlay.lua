@@ -9,12 +9,9 @@ local BackButton = require("osu_ui_reborn.views.BackButton")
 local Label = require("osu_ui_reborn.views.Label")
 local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
 local Rectangle = require("osu_ui_reborn.views.Rectangle")
-local OptionButton = require("osu_ui_reborn.views.settings.OptionButton")
 local OptionCheckbox = require("osu_ui_reborn.views.settings.OptionCheckbox")
 local OptionDropdown = require("osu_ui_reborn.views.settings.OptionDropdown")
 local OptionSlider = require("osu_ui_reborn.views.settings.OptionSlider")
-local OptionText = require("osu_ui_reborn.views.settings.OptionText")
-local OptionTextbox = require("osu_ui_reborn.views.settings.OptionTextbox")
 local SettingsTab = require("osu_ui_reborn.views.settings.SettingsTab")
 local SettingsTooltip = require("osu_ui_reborn.views.settings.SettingsTooltip")
 local Resources = require("osu_ui_reborn.Resources")
@@ -38,7 +35,7 @@ local GROUP_SPACING = 24
 local ELEMENT_X = GROUP_X + GROUP_LABEL_X
 local ELEMENT_WIDTH = 388
 -- Each type's x from ELEMENT_X in the legacy panel.
-local ELEMENT_OFFSETS = {checkbox = 5, textbox = -2, button = -5}
+local ELEMENT_OFFSETS = {checkbox = 5}
 -- The search line scrolls with the header until it docks at the top.
 local SEARCH_Y = 160
 local SEARCH_DOCKED_Y = 20
@@ -58,15 +55,14 @@ local ELEMENT_VIEWS = {
 	checkbox = OptionCheckbox,
 	slider = OptionSlider,
 	dropdown = OptionDropdown,
-	textbox = OptionTextbox,
-	button = OptionButton,
-	text = OptionText,
 }
 
 ---osu!'s options panel: section tabs on the left, the searchable list of options on the right.
 ---Typing filters the options; Escape closes an open list, then clears the search, then closes the panel.
 ---@class osu_ui_reborn.views.SettingsOverlay : gui.View
 ---@operator call: osu_ui_reborn.views.SettingsOverlay
+---@field api rizu.api.GameApi
+---@field sections osu_ui_reborn.SettingsSections.Section[]
 ---@field reveal gui.anim.TweenValue
 ---@field open boolean
 ---@field search string
@@ -95,8 +91,12 @@ local ELEMENT_VIEWS = {
 ---@field sections_height number Height of the visible sections, which is also how far they scroll.
 local SettingsOverlay = View + {}
 
-function SettingsOverlay:new()
+---@param api rizu.api.GameApi
+---@param config osu_ui_reborn.Config
+function SettingsOverlay:new(api, config)
 	View.new(self)
+	self.api = api
+	self.sections = SettingsSections.build(api, config)
 	self:anchorFixed(0, 0, WIDTH, 0):fillHeight(0, 0)
 	self:setOpacity(0)
 	self:setEnabled(false)
@@ -150,7 +150,7 @@ function SettingsOverlay:new()
 
 	self.tab_column = self.inner:add(View())
 	self.tab_column:anchorFixed(0, 0, TABS_WIDTH, 0):setAlignmentY(0.5)
-	for _, section in ipairs(SettingsSections) do
+	for _, section in ipairs(self.sections) do
 		self.tabs[section] = self.tab_column:add(SettingsTab(section.icon, function() self:scrollToSection(section) end))
 	end
 
@@ -174,7 +174,7 @@ function SettingsOverlay:createContent(content)
 
 	local section_font = Resources.getFont(33)
 	local group_font = Resources.getFont(16, "bold")
-	for _, section in ipairs(SettingsSections) do
+	for _, section in ipairs(self.sections) do
 		self.section_names[section] = content:add(Label(section_font, section.name:upper(), {0.13, 0.6, 0.73, 1}, "right"))
 			:setWidth(PANEL_WIDTH - SECTION_NAME_RIGHT)
 		for _, group in ipairs(section.groups) do
@@ -194,7 +194,7 @@ function SettingsOverlay:layout()
 	local visible = self.visible
 	local y = SECTIONS_Y
 	local tabs = 0
-	for _, section in ipairs(SettingsSections) do
+	for _, section in ipairs(self.sections) do
 		local name = self.section_names[section]
 		local tab = self.tabs[section]
 		local top = y
@@ -241,11 +241,11 @@ end
 ---as in osu!.
 ---@private
 function SettingsOverlay:applySearch()
-	local visible, any = SettingsSearch.filter(SettingsSections, self.search)
+	local visible, any = SettingsSearch.filter(self.sections, self.search)
 	while not any and self.search ~= "" do
 		local offset = utf8.offset(self.search, -1) or 1
 		self.search = self.search:sub(1, offset - 1)
-		visible, any = SettingsSearch.filter(SettingsSections, self.search)
+		visible, any = SettingsSearch.filter(self.sections, self.search)
 	end
 	self.visible = visible
 	if self.search == "" then
@@ -277,7 +277,23 @@ function SettingsOverlay:scrollToSection(section)
 	end
 end
 
+---Re-reads the bound settings, which may have changed while the panel was closed (scroll speed and
+---offsets change during gameplay, for example). Slider thumbs and checkboxes follow on their own.
+---@private
+function SettingsOverlay:refreshBound()
+	for element, view in pairs(self.element_views) do
+		if element.get then
+			element.value = element.get()
+			if OptionDropdown * view then
+				---@cast view osu_ui_reborn.views.settings.OptionDropdown
+				view:refresh()
+			end
+		end
+	end
+end
+
 function SettingsOverlay:show()
+	self:refreshBound()
 	self.open = true
 	self:setEnabled(true)
 	self.reveal:set(1)
@@ -298,9 +314,6 @@ function SettingsOverlay:hide()
 		if OptionDropdown * view then
 			---@cast view osu_ui_reborn.views.settings.OptionDropdown
 			view.dropdown:close()
-		elseif OptionTextbox * view then
-			---@cast view osu_ui_reborn.views.settings.OptionTextbox
-			view:blur()
 		end
 	end
 	local inputs = self.screen and self.screen.inputs

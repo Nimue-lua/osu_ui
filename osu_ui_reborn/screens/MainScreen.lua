@@ -46,7 +46,7 @@ function MainScreen:new(ui)
 	-- Stable places this at (2, 2) in its 480-high coordinate space.
 	self.root:add(Copyright()):setAlignment(0, 1):addPosition(3.2, -3.2)
 	-- Last so the settings panel draws and receives input above the main menu.
-	self.settings_overlay = self.root:add(SettingsOverlay())
+	self.settings_overlay = self.root:add(SettingsOverlay(self.ui.api, self.ui.config))
 end
 
 function MainScreen:advanceMenu()

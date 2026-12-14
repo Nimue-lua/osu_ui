@@ -40,6 +40,7 @@ end
 function OptionCheckbox:onMouseClick(e)
 	if e.button ~= 1 then return end
 	self.element.value = not self.element.value
+	if self.element.set then self.element.set(self.element.value) end
 	self.click_time = love.timer.getTime()
 	return true
 end

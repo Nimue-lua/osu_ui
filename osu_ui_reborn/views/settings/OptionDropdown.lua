@@ -29,9 +29,15 @@ function OptionDropdown:new(element, width)
 	local x = self.font:getWidth(element.label) + LABEL_GAP
 	self.dropdown = self:add(Dropdown(self.font, BORDER_COLOR, HOVER_COLOR, function(option)
 		element.value = option.value
+		if element.set then element.set(element.value) end
 	end):setBoxSize(width - x, Dropdown.boxHeight(HEIGHT)))
 	self.dropdown:setPosition(x, BOX_Y)
 	self.dropdown:setOptions(element.options, element.value)
+end
+
+---Shows the element's current value again, after it was re-read from the settings.
+function OptionDropdown:refresh()
+	self.dropdown:setSelected(self.element.value)
 end
 
 ---Height of the open list below the row.
