@@ -120,7 +120,10 @@ local SCREEN_SPRITES = {
 	},
 }
 SCREEN_SPRITES.main_screen = menuButtonSprites()
-table.move({"logo", "copyright", "menu-vis"}, 1, 3, #SCREEN_SPRITES.main_screen + 1, SCREEN_SPRITES.main_screen)
+table.move({
+	"logo", "copyright", "menu-vis", "menu-np", "menu-bat", "menu-subscriber",
+	"user-bg", "user-border", "levelbar-bg", "levelbar", "mode-mania-small-for-charts",
+}, 1, 11, #SCREEN_SPRITES.main_screen + 1, SCREEN_SPRITES.main_screen)
 for _, grade in ipairs({"X", "S", "A", "B", "C", "D"}) do
 	table.move(gradeSprites(grade), 1, 2, #SCREEN_SPRITES.song_select + 1, SCREEN_SPRITES.song_select)
 	table.move(gradeSprites(grade), 1, 2, #SCREEN_SPRITES.result + 1, SCREEN_SPRITES.result)

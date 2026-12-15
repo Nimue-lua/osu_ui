@@ -9,6 +9,14 @@ This initial package contains:
 - package-local sprite atlas and image loading;
 - a 768 logical-pixel viewport matching osu!'s sprite coordinate space;
 - initial main-menu artwork copied from the previous `osu_ui` package;
+- the main menu copied from osu!stable: the pulsing logo and tier buttons over the menu background, which
+  parallaxes opposite the cursor like song select's; the player card from song select and the
+  general-information line (beatmap count, uptime, clock) in the top bar; FontAwesome music controls with a
+  seek bar and the now-playing line at the top right (previous/next follow the default UI: undo/random set,
+  the preview follows the selection and picks a random chart when this one's preview ends); the permission
+  icons in the bottom bar; and the idle behaviour — after 6 s without cursor activity the tier buttons slide
+  away, the logo recentres, the overlay decays and the background undims, and moving, clicking or pressing
+  a key wakes it (a click while idle only wakes, as in stable);
 - a song select screen: Chart tree, Chart info header, score list, difficulty and pattern overview, sort/group/collection
   controls, search by typing, the bottom bar and the logo. Enter plays, Ctrl+Enter plays with autoplay;
 - a gameplay screen: the skin's playfield and HUD, osu!'s pause screen, held retry, skip intro,
@@ -61,8 +69,8 @@ Run everything from the package root (Linux; uses the host's bundled LÖVE AppIm
 ./test
 ```
 
-This runs the host's `./test-love` filtered to this package: 25 headless tests in 5 files (`Grade`, `ChartTreeProjection`,
-`SettingsSearch`, `SettingsSections`, `SkinFiles`) and 24 LÖVE tests in 5 files (`Font`, `Spectrum`, `Result`, `Transitions`, `Resources`). The host
+This runs the host's `./test-love` filtered to this package: 27 headless tests in 6 files (`Grade`, `ChartTreeProjection`,
+`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 28 LÖVE tests in 6 files (`Font`, `Spectrum`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
 runners blacklist `userdata`, so the script stages copies of the test files in a temporary `osu_reborn_stage/` directory at
 the Rizu root and symlinks the package there so `osu_ui_reborn.*` requires resolve; both are removed when the run finishes.
 Memory is capped at 2 GB, and the script exits non-zero if either suite reports failures or runs zero tests. Other installed
