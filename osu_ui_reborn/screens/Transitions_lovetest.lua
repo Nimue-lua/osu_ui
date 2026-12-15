@@ -572,4 +572,90 @@ function test.sort_change_syncs_top_bar_during_refresh(t)
 	ui.api.charts.getCollections = nil
 end
 
+---@param t testing.T
+function test.alt_wheel_volume_overlay(t)
+	local manager, ui, main, select = setup()
+	local overlay = ui.transition_overlay
+	local volume = overlay.volume_overlay
+	t:assert(volume ~= nil, "the overlay hosts the volume dials")
+	local settings = ui.api.settings
+	local keys = require("rizu.config.Settings").keys.audio
+	---@type gui.ModifierKeys
+	local alt = {control = false, shift = false, alt = true, super = false}
+	---@type gui.ModifierKeys
+	local none = {control = false, shift = false, alt = false, super = false}
+
+	-- Hidden dials are inert: hovering, wheeling or dragging them does nothing and shows nothing.
+	t:eq(volume.shown, false, "dials start hidden")
+	t:eq(volume.dials.master.enabled, false, "hidden dials take no input")
+	volume.dials.effect:onHover()
+	t:eq(volume.shown, false, "hovering a hidden dial does not show the dials")
+	t:eq(volume.active_dial, volume.dials.master, "hovering a hidden dial does not activate it")
+	t:eq(volume.dials.master:onScroll({direction_y = 1}), nil, "wheel over a hidden dial is not consumed")
+	t:aeq(settings:getNumber(keys.volume_master), 0.3, 0.000001, "wheel over a hidden dial changes nothing")
+	t:eq(volume.dials.master:onDragStart({button = 1, y = 500}), nil, "a hidden dial cannot be dragged")
+
+	settings:setNumber(keys.volume_master, 0.31)
+	settings:setNumber(keys.volume_keysounds, 1)
+	settings:setNumber(keys.volume_music, 1)
+	manager:setScreen(main)
+	step(manager, 1.5)
+	t:eq(volume.shown, false, "dials hid again after the settings changes showed them")
+	t:eq(volume.dials.master.bg.opacity, 0, "master dial faded out")
+	t:eq(volume.dials.master.enabled, false, "dials are inert again once hidden")
+
+	-- Plain wheel does nothing here: it belongs to the screen below (which ignores it).
+	manager:receive({name = "wheelmoved", 0, 1}, none)
+	t:aeq(settings:getNumber(keys.volume_master), 0.31, 0.000001, "plain wheel leaves the volume")
+
+	-- Alt+wheel up: +5% on the active (master) dial, shown at once and swallowed.
+	t:eq(manager:receive({name = "wheelmoved", 0, 1}, alt), true, "alt+wheel is consumed")
+	t:aeq(settings:getNumber(keys.volume_master), 0.36, 0.000001, "alt+wheel up adds 5%")
+	t:eq(volume.shown, true, "alt+wheel shows the dials")
+	t:eq(volume.active_dial, volume.dials.master, "master is the active dial")
+
+	step(manager, 0.1)
+	t:eq(volume.dials.master.enabled, true, "shown dials take input")
+	step(manager, 0.6)
+	t:eq(volume.dials.master.percent.text, "36%", "the ring swept to the new value")
+	t:assert(volume.dials.master.bg.opacity > 0.98, "master dial faded in")
+	t:assert(volume.gradient.opacity > 0.98, "the gradient follows the master dial")
+	t:eq(volume.dials.effect.active, false, "effect stays inactive and dimmed")
+
+	-- Hovering a dial makes it active; alt+wheel then moves its volume, not the master's.
+	volume.dials.effect:onHover()
+	t:eq(volume.active_dial, volume.dials.effect, "hover activates the effect dial")
+	manager:receive({name = "wheelmoved", 0, -1}, alt)
+	t:aeq(settings:getNumber(keys.volume_keysounds), 0.95, 0.000001, "alt+wheel down is -5%")
+	t:aeq(settings:getNumber(keys.volume_master), 0.36, 0.000001, "master untouched")
+
+	-- Plain wheel over a dial also adjusts it (and only it).
+	t:eq(volume.dials.effect:onScroll({direction_y = -1}), true, "wheel over a dial is consumed")
+	t:aeq(settings:getNumber(keys.volume_keysounds), 0.9, 0.000001, "plain wheel down is -5%")
+
+	-- Dragging a dial up 12 screen px at the 900/768 UI scale is about +6 stable px.
+	local effect = volume.dials.effect
+	t:eq(effect:onDragStart({button = 1, y = 500}), true, "drag starts on the dial")
+	effect:onDrag({button = 1, y = 488})
+	t:aeq(settings:getNumber(keys.volume_keysounds), 0.96, 0.001, "dragging up raises the volume")
+	effect:onDragEnd()
+
+	-- A change from elsewhere (the options sliders) shows the dials too.
+	step(manager, 1.5)
+	t:eq(volume.shown, false, "dials hid after a second of quiet")
+	settings:setNumber(keys.volume_music, 0.5)
+	t:eq(volume.shown, true, "changing the music volume shows the dials")
+
+	-- Logarithmic scale: one notch is 1 dB, as in the default UI.
+	local decibel = require("decibel")
+	settings:setChoice(keys.volume_type, "logarithmic")
+	settings:setNumber(keys.volume_master, decibel.lf_to_f(-20))
+	volume.dials.master:onHover()
+	step(manager, 1.5)
+	manager:receive({name = "wheelmoved", 0, -1}, alt)
+	t:aeq(settings:getNumber(keys.volume_master), decibel.lf_to_f(-21), 0.000001,
+		"alt+wheel down is -1 dB when logarithmic")
+	settings:setChoice(keys.volume_type, "linear")
+end
+
 return test

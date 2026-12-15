@@ -75,6 +75,7 @@ local SCREEN_CLASSES = {
 local COMMON_SPRITES = {
 	"pixel", "loading", "back-button-layer", "menu-back-arrow", "dropdown-arrow",
 	"menu-checkbox-on", "menu-checkbox-off",
+	"volume-circle-bg", "volume-circle-bg-max", "volume-background-gradient",
 }
 
 ---@return string[]

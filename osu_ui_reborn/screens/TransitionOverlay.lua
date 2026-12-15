@@ -8,6 +8,7 @@ local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
 local Rectangle = require("osu_ui_reborn.views.Rectangle")
 local Resources = require("osu_ui_reborn.Resources")
 local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
+local VolumeOverlay = require("osu_ui_reborn.views.VolumeOverlay")
 
 local lg = love.graphics
 
@@ -61,6 +62,7 @@ end
 ---@field mods_panel osu_ui_reborn.views.ModsOverlay?
 ---@field notification_toast osu_ui_reborn.views.Label
 ---@field notification_age number?
+---@field volume_overlay osu_ui_reborn.views.VolumeOverlay?
 ---@field private modal_scoped boolean
 ---@field private ui osu_ui_reborn.UserInterface?
 ---@field private unsubscribe_notification fun()?
@@ -120,6 +122,12 @@ function TransitionOverlay:new(api, config, ui)
 		self.unsubscribe_notification = api.notifications:on("posted", function(notification)
 			self:showNotification(notification)
 		end)
+	end
+
+	-- The volume dials sit over the modals but under the fade and spinner, as in stable
+	-- where GameBase.Volume draws above the options panel and dialogs.
+	if api and api.settings then
+		self.volume_overlay = self.root:add(VolumeOverlay(api.settings))
 	end
 
 	self.black = self.root:add(Rectangle({0, 0, 0, 1}))
@@ -260,6 +268,14 @@ end
 ---@param modifiers gui.ModifierKeys?
 ---@return boolean
 function TransitionOverlay:receive(event, modifiers)
+	-- Alt+wheel adjusts the active volume everywhere, fading screens included, and the
+	-- event is swallowed so the screen below does not scroll with it: stable's
+	-- AltOverrides wheel bindings, and the default UI's alt+wheel bindings.
+	if event.name == "wheelmoved" and modifiers and modifiers.alt and event[2] and event[2] ~= 0
+		and self.volume_overlay then
+		self.volume_overlay:adjustActive(event[2] > 0 and 1 or -1)
+		return true
+	end
 	if self:blocksInput() then
 		return true
 	end
