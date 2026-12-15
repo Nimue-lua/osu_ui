@@ -1,0 +1,85 @@
+#!/bin/bash
+# Runs this package's headless and LÖVE tests through the host runners.
+#
+# The host runners (test_resty.lua, main.lua) blacklist `userdata`, so tests
+# under the package are never discovered there -- and a filtered run that
+# matches nothing still prints OK: 0. This script stages copies of the
+# package's *_test.lua and *_lovetest.lua in a discoverable directory at the
+# host root, symlinks the package there so `osu_ui_reborn.*` requires resolve
+# for the staged headless tests, and runs the host's ./test-love with a filter
+# matching only the staged copies. Both are removed afterwards. Arbitrary
+# installed plugins stay out of host test discovery.
+#
+# Fails (exit 1) if either suite reports failures, runs zero tests, or any
+# staged test file does not appear in the output. Memory is capped at 2 GB
+# (inherited by the host runners), as in ./test.
+set -u
+ulimit -v 2097152
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+HOST_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../../.." && pwd)
+PKG_LUA="$SCRIPT_DIR/osu_ui_reborn"
+STAGE="$HOST_ROOT/osu_reborn_stage"
+LINK="$HOST_ROOT/osu_ui_reborn"
+LOG=$(mktemp)
+CREATED_STAGE=0
+CREATED_LINK=0
+
+cleanup() {
+	rm -f "$LOG"
+	if [ "$CREATED_STAGE" = 1 ]; then rm -rf "$STAGE"; fi
+	if [ "$CREATED_LINK" = 1 ] && [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$PKG_LUA" ]; then
+		unlink "$LINK"
+	fi
+}
+trap cleanup EXIT INT TERM
+
+if [ ! -f "$HOST_ROOT/test-love" ] || [ ! -f "$HOST_ROOT/test_resty.lua" ]; then
+	echo "error: host Rizu root not found above $SCRIPT_DIR (expected .../userdata/pkg/osu_ui_reborn)" >&2
+	exit 2
+fi
+if [ -e "$STAGE" ] || [ -L "$STAGE" ]; then
+	echo "error: $STAGE already exists; remove it before running" >&2
+	exit 2
+fi
+if [ -e "$LINK" ] || [ -L "$LINK" ]; then
+	echo "error: $LINK already exists; remove it before running" >&2
+	exit 2
+fi
+
+mkdir -p "$STAGE"
+CREATED_STAGE=1
+find "$PKG_LUA" \( -name '*_test.lua' -o -name '*_lovetest.lua' \) -exec cp {} "$STAGE"/ \;
+ln -s "$PKG_LUA" "$LINK"
+CREATED_LINK=1
+
+status=0
+(cd "$HOST_ROOT" && ./test-love osu_reborn_stage) >"$LOG" 2>&1 || status=$?
+cat "$LOG"
+
+fail=0
+if [ "$status" -ne 0 ]; then
+	echo "error: test-love exited $status" >&2
+	fail=1
+fi
+if grep -q "FAIL:" "$LOG"; then
+	echo "error: a suite reported failures" >&2
+	fail=1
+fi
+oks=$(grep -c "^OK: " "$LOG" || true)
+if [ "$oks" -ne 2 ]; then
+	echo "error: expected 2 OK lines (headless and LÖVE), got $oks" >&2
+	fail=1
+fi
+if grep -q "^OK: 0$" "$LOG"; then
+	echo "error: a suite ran zero tests" >&2
+	fail=1
+fi
+for f in "$STAGE"/*_test.lua "$STAGE"/*_lovetest.lua; do
+	if ! grep -q "$(basename "$f"):" "$LOG"; then
+		echo "error: $(basename "$f") did not run" >&2
+		fail=1
+	fi
+done
+
+exit "$fail"
