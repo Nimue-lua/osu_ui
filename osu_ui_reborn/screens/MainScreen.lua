@@ -66,7 +66,7 @@ function MainScreen:openSongSelect()
 	-- osu!stable just fades to black and back for this trip. (setScreen closes any modal.)
 	local ui = self.ui
 	ui.transition_overlay:fadeToBlack(function()
-		ui:setScreen(ui.song_select)
+		ui:setScreen(ui:ensureScreen("song_select"))
 		ui.transition_overlay:fadeFromBlack()
 	end)
 end

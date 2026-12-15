@@ -114,7 +114,7 @@ function Gameplay:exit()
 end
 
 function Gameplay:quit()
-	self.ui:setScreen(self.ui.song_select, true)
+	self.ui:setScreen(self.ui:ensureScreen("song_select"), true)
 end
 
 ---@param text string

@@ -27,6 +27,16 @@ This initial package contains:
   and pops the ranked icon, as in osu!;
 - osu!'s options panel, from the main menu and song select: section tabs, search by typing, checkboxes,
   sliders and dropdowns. Only settings that are saved and applied are shown.
+- osu! UI skins (Graphics → Skin → "UI skin:"): pick any osu! skin from `userdata/skins` or
+  `userdata/dlc/skins_osu` and its sprites replace the builtin ones by name (`@2x` preferred, missing
+  or broken files keep the builtin sprite), its `menu-background` becomes the main menu background, and
+  its `skin.ini` `MenuGlow` and score-font prefix are honoured. **Default** is the builtin skin.
+  Sprites load lazily — screens build on first entry and preload their whole sprite set under the
+  entry fade, so first frames never stall decoding — because some skins export textures at insane
+  resolutions (a 4384px icon for a 64px slot takes ~0.5 s just to decode; one such skin took 7 s to
+  load eagerly). Sprites decoding over 10 ms are logged with their size and time
+  (`[osu_ui_reborn] slow skin sprite …`), with cumulative timings in `Resources.diagnostics`. Skin
+  sounds are not played yet: this UI has no sound cues (see `REPAIR_PLAN.md` §5).
 
 It talks to the game only through `ui.api` (see `rizu/api/`).
 
@@ -46,8 +56,8 @@ Run everything from the package root (Linux; uses the host's bundled LÖVE AppIm
 ./test
 ```
 
-This runs the host's `./test-love` filtered to this package: 20 headless tests in 4 files (`Grade`, `ChartTreeProjection`,
-`SettingsSearch`, `SettingsSections`) and 23 LÖVE tests in 4 files (`Font`, `Spectrum`, `Result`, `Transitions`). The host
+This runs the host's `./test-love` filtered to this package: 25 headless tests in 5 files (`Grade`, `ChartTreeProjection`,
+`SettingsSearch`, `SettingsSections`, `SkinFiles`) and 24 LÖVE tests in 5 files (`Font`, `Spectrum`, `Result`, `Transitions`, `Resources`). The host
 runners blacklist `userdata`, so the script stages copies of the test files in a temporary `osu_reborn_stage/` directory at
 the Rizu root and symlinks the package there so `osu_ui_reborn.*` requires resolve; both are removed when the run finishes.
 Memory is capped at 2 GB, and the script exits non-zero if either suite reports failures or runs zero tests. Other installed

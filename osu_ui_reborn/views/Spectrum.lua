@@ -17,13 +17,12 @@ local MAX_VELOCITY = 4
 local MAX_ALPHA = 0.4
 local CUTOFF = 0.1
 local FRAME_TIME = 1 / 60
--- Stable's default MenuGlow colour.
-local COLOR = {0, 78 / 255, 155 / 255}
 
 ---The spectrum ring around the logo, pulsing with the previewed music.
 ---@class osu_ui_reborn.views.Spectrum : gui.View
 ---@operator call: osu_ui_reborn.views.Spectrum
 ---@field media rizu.api.Media
+---@field color number[] MenuGlow colour from the skin.
 ---@field radius number Distance from the centre where the bars start, in local units.
 ---@field sprite gui.AtlasImage
 ---@field sprite_batch gui.SpriteBatch
@@ -41,6 +40,7 @@ local Spectrum = View + {}
 function Spectrum:new(media, radius)
 	View.new(self)
 	self.media = media
+	self.color = Resources.menu_glow
 	self.radius = radius
 	self.values = {}
 	self.angles = {}
@@ -97,7 +97,7 @@ function Spectrum:update(dt)
 		end
 		self.values[i] = new_value
 
-		batch:setColor(COLOR[1], COLOR[2], COLOR[3], alpha)
+		batch:setColor(self.color[1], self.color[2], self.color[3], alpha)
 		batch:set(self.sprite, i,
 			center + self.dir_x[i] * self.radius,
 			center + self.dir_y[i] * self.radius,

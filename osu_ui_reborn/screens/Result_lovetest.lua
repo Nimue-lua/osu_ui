@@ -31,7 +31,7 @@ end
 ---@param t testing.T
 function test.result_entrance_plays_stable_animation(t)
 	local ui, manager = setup()
-	local result = ui.result
+	local result = ui:ensureScreen("result")
 	local panel = result.panel
 
 	ui:showResult(true)
@@ -66,7 +66,7 @@ function test.result_entrance_plays_stable_animation(t)
 	t:eq(panel:getScoreText(), "0903714")
 
 	-- Re-entering replays the entrance, and Space skips it, as osu!'s Progress does.
-	manager:setScreen(ui.song_select)
+	ui:setScreen(ui:ensureScreen("song_select"))
 	step(manager, 0.5)
 	ui:showResult(true)
 	step(manager, 0.2)
@@ -82,7 +82,7 @@ end
 ---@param t testing.T
 function test.side_buttons_centred_on_stable_rows(t)
 	local ui, manager = setup()
-	local result = ui.result
+	local result = ui:ensureScreen("result")
 	ui:showResult(true)
 	step(manager, 0.3)
 
@@ -97,7 +97,7 @@ end
 ---@param t testing.T
 function test.dialog_sprites_scroll_into_view(t)
 	local ui, manager = setup()
-	local result = ui.result
+	local result = ui:ensureScreen("result")
 	ui:showResult(true)
 	step(manager, 0.3)
 
@@ -120,7 +120,7 @@ function test.dialog_sprites_scroll_into_view(t)
 	t:assert(result.scroll.scroll_current > 50, "wheel scrolled down")
 
 	-- Re-entering starts back at the top.
-	manager:setScreen(ui.song_select)
+	ui:setScreen(ui:ensureScreen("song_select"))
 	step(manager, 0.5)
 	ui:showResult(true)
 	step(manager, 0.2)
@@ -130,7 +130,7 @@ end
 ---@param t testing.T
 function test.missing_judges_compact_the_grid(t)
 	local ui, manager = setup()
-	local result = ui.result
+	local result = ui:ensureScreen("result")
 	local panel = result.panel
 
 	local function bySprite()
@@ -167,7 +167,7 @@ function test.missing_judges_compact_the_grid(t)
 
 	-- A 3-judge system (sphere): only 300g, 300 and the miss remain, compacted.
 	ui.api.result.getJudgeCounts = function() return {500, 40, 7} end
-	manager:setScreen(ui.song_select)
+	ui:setScreen(ui:ensureScreen("song_select"))
 	step(manager, 0.5)
 	ui:showResult(true)
 	step(manager, 0.2)

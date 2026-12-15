@@ -20,6 +20,11 @@ local function setup()
 	local FakeFilesystem = require("fs.FakeFilesystem")
 	ui.config = PackageConfig(FakeFilesystem(), "config.json")
 	function ui:getBeat() return self.api.media:getBeat() end
+	function ui:ensureScreen(name)
+		local screen = self[name]
+		assert(screen, name)
+		return screen
+	end
 	-- As the real UserInterface does: navigation closes any modal.
 	function ui:setScreen(screen, keep)
 		if ui.transition_overlay then ui.transition_overlay:hideModal() end
@@ -335,7 +340,7 @@ end
 ---@param t testing.T
 function test.load_selected_chart_exits_select_under_spinner(t)
 	local ui, manager = setupUi()
-	local select = ui.song_select
+	local select = ui:ensureScreen("song_select")
 	manager:setScreen(select)
 	step(manager, 1)
 
@@ -371,7 +376,7 @@ end
 ---@param t testing.T
 function test.load_selected_chart_error_reenters_select(t)
 	local ui, manager = setupUi()
-	local select = ui.song_select
+	local select = ui:ensureScreen("song_select")
 	manager:setScreen(select)
 	step(manager, 1)
 
@@ -426,7 +431,7 @@ end
 ---@param t testing.T
 function test.modal_blocks_screen_below(t)
 	local ui, manager = setupUi()
-	local select = ui.song_select
+	local select = ui:ensureScreen("song_select")
 	local panel = ui.transition_overlay.settings_panel
 	manager:setScreen(select)
 	step(manager, 1)
@@ -503,7 +508,7 @@ end
 ---@param t testing.T
 function test.loading_survives_rebuild(t)
 	local ui, manager = setupUi()
-	local select = ui.song_select
+	local select = ui:ensureScreen("song_select")
 	manager:setScreen(select)
 	step(manager, 1)
 

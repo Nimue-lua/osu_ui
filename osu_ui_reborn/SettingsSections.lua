@@ -2,6 +2,7 @@ local ScrollSpeed = require("rizu.gameplay.ScrollSpeed")
 local Settings = require("rizu.config.Settings")
 
 local PackageConfig = require("osu_ui_reborn.Config")
+local SkinFiles = require("osu_ui_reborn.SkinFiles")
 
 ---@class osu_ui_reborn.SettingsSections.Element
 ---@field type "checkbox"|"slider"|"dropdown"
@@ -122,6 +123,43 @@ local function build(api, config)
 		general_groups[#general_groups + 1] = {name = "Song select", elements = {stats_element}}
 	end
 
+	local graphics_groups = {
+		{name = "Renderer", elements = {
+			boundDropdown("Vsync:", {{label = "Enabled", value = 1}, {label = "Disabled", value = 0},
+					{label = "Adaptive", value = -1}},
+				function() return settings:getNumber(graphics_keys.vsync) end,
+				function(value) settings:setNumber(graphics_keys.vsync, value) end),
+			boundSlider("Frame limiter:", graphics_keys.fps, function(v) return ("%i FPS"):format(v) end),
+			settingCheckbox("Unlimited FPS", graphics_keys.unlimited_fps),
+			settingCheckbox("Vsync in menus", graphics_keys.vsync_on_select),
+		}},
+	}
+	-- The skin list is the gameplay skin registry's osu! skins: it scans
+	-- userdata/skins and userdata/dlc/skins_osu and reads each skin.ini name.
+	-- Changing the value reloads the sprites in UserInterface, not here.
+	if config then
+		local function skinOptions()
+			local options = {{label = "Default", value = ""}}
+			for _, skin in ipairs(api.skins:getList("osu", "1osu")) do
+				if skin.format == "osu" then
+					options[#options + 1] = {label = SkinFiles.shorten(skin.name, 36), value = skin.path}
+				end
+			end
+			return options
+		end
+		local function readSkin()
+			local value = config:getString(PackageConfig.keys.ui_skin)
+			for _, option in ipairs(skinOptions()) do
+				if option.value == value then return value end
+			end
+			return ""
+		end
+		local skin_element = boundDropdown("UI skin:", skinOptions(), readSkin,
+			function(value) config:setString(PackageConfig.keys.ui_skin, value) end)
+		skin_element.refresh_options = skinOptions
+		graphics_groups[#graphics_groups + 1] = {name = "Skin", elements = {skin_element}}
+	end
+
 	-- The scroll speed slider shows the value in the chosen type's scale, as in the default UI.
 	---@type osu_ui_reborn.SettingsSections.Element
 	local speed_element
@@ -189,17 +227,7 @@ local function build(api, config)
 	-- (see SettingsOverlay:refreshBound).
 	local sections = {
 		{name = "General", icon = "\u{f013}", groups = general_groups},
-		{name = "Graphics", icon = "\u{f108}", groups = {
-			{name = "Renderer", elements = {
-				boundDropdown("Vsync:", {{label = "Enabled", value = 1}, {label = "Disabled", value = 0},
-						{label = "Adaptive", value = -1}},
-					function() return settings:getNumber(graphics_keys.vsync) end,
-					function(value) settings:setNumber(graphics_keys.vsync, value) end),
-				boundSlider("Frame limiter:", graphics_keys.fps, function(v) return ("%i FPS"):format(v) end),
-				settingCheckbox("Unlimited FPS", graphics_keys.unlimited_fps),
-				settingCheckbox("Vsync in menus", graphics_keys.vsync_on_select),
-			}},
-		}},
+		{name = "Graphics", icon = "\u{f108}", groups = graphics_groups},
 		{name = "Gameplay", icon = "\u{f10c}", groups = {
 			{name = "Scroll speed", elements = scroll_elements},
 		}},

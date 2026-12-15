@@ -4,6 +4,8 @@ local Config = require("rizu.config.Config")
 local keys = {
 	-- "hidden", "local", or "online:<leaderboard id>".
 	stats_source = "stats_source",
+	-- "" for the builtin skin, else an osu! skin folder path from the skin registry.
+	ui_skin = "ui_skin",
 }
 
 ---The package's own settings, saved to config.json in the package folder.
@@ -19,6 +21,7 @@ PackageConfig.keys = keys
 function PackageConfig:new(fs, path)
 	Config.new(self, fs, path)
 	self:setDefaultString(keys.stats_source, "online:1")
+	self:setDefaultString(keys.ui_skin, "")
 end
 
 return PackageConfig

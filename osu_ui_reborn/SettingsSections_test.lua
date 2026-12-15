@@ -50,6 +50,29 @@ function test.online_stats_setting_is_bound(t)
 	t:assert(refreshed["online:1"], "refresh still offers the first leaderboard")
 end
 
+function test.ui_skin_dropdown_is_bound(t)
+	local api = FakeGameApi()
+	local config = PackageConfig(FakeFilesystem(), "config.json")
+	local sections = SettingsSections.build(api, config)
+	local keys = PackageConfig.keys
+
+	local dropdown = assert(findElement(sections, "UI skin:"))
+	t:eq(dropdown.value, "")
+	t:eq(dropdown.options[1].label, "Default")
+	t:eq(dropdown.options[1].value, "")
+	t:eq(dropdown.options[2].label, "Classic")
+	t:eq(dropdown.options[2].value, "skins/classic")
+
+	dropdown.set("skins/classic")
+	t:eq(config:getString(keys.ui_skin), "skins/classic")
+	t:eq(dropdown.get(), "skins/classic")
+
+	-- A skin that is gone falls back to the builtin choice on read.
+	config:setString(keys.ui_skin, "skins/gone")
+	t:eq(dropdown.get(), "")
+	t:assert(dropdown.refresh_options ~= nil, "options refresh on show")
+end
+
 function test.volume_sliders_are_bound(t)
 	local api = FakeGameApi()
 	local sections = SettingsSections.build(api)

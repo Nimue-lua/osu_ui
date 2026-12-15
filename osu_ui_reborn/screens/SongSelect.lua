@@ -235,7 +235,7 @@ function SongSelect:back()
 	self:setSearch("")
 	local ui = self.ui
 	ui.transition_overlay:fadeToBlack(function()
-		ui:setScreen(ui.main_screen)
+		ui:setScreen(ui:ensureScreen("main_screen"))
 		ui.transition_overlay:fadeFromBlack()
 	end)
 end

@@ -3,21 +3,47 @@ local Resources = require("osu_ui_reborn.Resources")
 ---Numbers drawn with the skin's score-*.png digits, like osu!'s pSpriteText.
 local ScoreFont = {}
 
-local glyphs = {
-	[","] = "score-comma",
-	["."] = "score-dot",
-	["%"] = "score-percent",
-	["x"] = "score-x",
+local suffixes = {
+	[","] = "comma",
+	["."] = "dot",
+	["%"] = "percent",
+	["x"] = "x",
 }
 for digit = 0, 9 do
-	glyphs[tostring(digit)] = "score-" .. digit
+	suffixes[tostring(digit)] = tostring(digit)
 end
+
+-- The skin's ScorePrefix glyphs win, with the builtin `score-` glyphs as the
+-- per-character fallback, the way the legacy plugin layered its image font.
+-- Sprites load lazily on access and a missing name errors, so resolution is
+-- cached per glyph for the lifetime of one Resources.load().
+---@type {[string]: gui.AtlasImage|false}
+local resolved = {}
+local resolved_generation = -1
 
 ---@param char string
 ---@return gui.AtlasImage?
 local function getSprite(char)
-	local name = glyphs[char]
-	return name and Resources.sprites[name]
+	if Resources.generation ~= resolved_generation then
+		resolved = {}
+		resolved_generation = Resources.generation
+	end
+	local sprite = resolved[char]
+	if sprite ~= nil then return sprite or nil end
+
+	local suffix = suffixes[char]
+	if not suffix then
+		resolved[char] = false
+		return nil
+	end
+	local ok, found = pcall(function()
+		return Resources.sprites[Resources.score_prefix .. "-" .. suffix]
+	end)
+	if not ok then
+		ok, found = pcall(function() return Resources.sprites["score-" .. suffix] end)
+	end
+	resolved[char] = ok and found or false
+	return resolved[char] or nil
 end
 
 ---Every digit takes the width of "5" when `constant` is set, as osu! does for the score; other
@@ -29,7 +55,7 @@ end
 ---@return number[] positions Unscaled left edge of each character.
 local function layout(text, constant, overlap)
 	overlap = overlap or 0
-	local digit_width = Resources.sprites["score-5"]:getWidth()
+	local digit_width = assert(getSprite("5")):getWidth()
 	local positions = {} ---@type number[]
 	local x = 0
 	for i = 1, #text do

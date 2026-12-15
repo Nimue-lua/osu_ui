@@ -275,7 +275,7 @@ function Result:play(load)
 		overlay:fadeFromBlack()
 		if ok then
 			ui.autoplay = false
-			ui:setScreen(ui.gameplay)
+			ui:setScreen(ui:ensureScreen("gameplay"))
 		elseif err then
 			self:enter(false)
 			print("[osu_ui_reborn] Loading the play failed: " .. err)
@@ -285,7 +285,7 @@ end
 
 function Result:back()
 	self.ui.api.result:close()
-	self.ui:setScreen(self.ui.song_select, true)
+	self.ui:setScreen(self.ui:ensureScreen("song_select"), true)
 end
 
 ---@param animate boolean? Play osu!stable's entrance in, as after a play. False snaps to the end.

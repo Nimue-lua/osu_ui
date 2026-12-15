@@ -20,6 +20,11 @@ local function setup()
 	local ui = {api = FakeGameApi(), screen_manager = manager}
 	ui.config = PackageConfig(FakeFilesystem(), "config.json")
 	function ui:getBeat() return self.api.media:getBeat() end
+	function ui:ensureScreen(name)
+		local screen = self[name]
+		assert(screen, name)
+		return screen
+	end
 	function ui:setScreen(screen, keep) return manager:setScreen(screen, keep) end
 	function ui:loadSelectedChart() end
 	function ui:openScore() end
