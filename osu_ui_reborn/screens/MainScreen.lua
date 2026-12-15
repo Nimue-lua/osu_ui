@@ -81,10 +81,8 @@ end
 ---@param modifiers gui.ModifierKeys?
 ---@return boolean? handled
 function MainScreen:receive(event, modifiers)
-	-- Ctrl+O toggles the options panel. The screen manager does not pass the modifiers through,
-	-- so fall back to the keyboard state.
 	if event.name == "keypressed" and event[1] == "o" and not event[3]
-		and ((modifiers and modifiers.control) or love.keyboard.isDown("lctrl", "rctrl")) then
+		and modifiers and modifiers.control then
 		self.settings_overlay:toggle()
 		return true
 	end
