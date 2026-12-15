@@ -25,7 +25,7 @@ local function setup()
 		return screen
 	end
 	function ui:setScreen(screen, keep)
-		if ui.transition_overlay then ui.transition_overlay:hideModal() end
+		if ui.transition_overlay then ui.transition_overlay:hidePanels() end
 		return manager:setScreen(screen, keep)
 	end
 	local main = MainScreen(ui)

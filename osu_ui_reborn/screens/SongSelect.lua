@@ -270,7 +270,16 @@ end
 function SongSelect:receive(event, modifiers)
 	-- A modal in the overlay owns the keyboard while it is open. Stay out of
 	-- the way (without consuming the event, so it still dispatches to the modal).
-	if self.ui.transition_overlay and self.ui.transition_overlay.active_modal then return end
+	-- The settings overlay is not a modal: only the keys it handles (typing
+	-- into its search, Backspace, Escape) are left to it via view dispatch;
+	-- everything else (Enter, arrows, F2/F6/F7) still acts on this screen.
+	local overlay = self.ui.transition_overlay
+	if overlay and overlay.active_modal then return end
+	local panel = overlay and overlay.settings_panel
+	if panel and panel.open and (event.name == "textinput"
+		or event.name == "keypressed" and (event[1] == "escape" or event[1] == "backspace")) then
+		return
+	end
 	if event.name == "textinput" then
 		if modifiers and (modifiers.control or modifiers.alt) then return end
 		self:setSearch(self.search .. event[1])
@@ -317,8 +326,12 @@ function SongSelect:update(dt)
 	self.flash:setOpacity(math.max(0, 1 - self.flash_age / FLASH_TIME) * FLASH_ALPHA)
 
 	-- While a modal covers this screen, neither the return-area focus nor the
-	-- right-button scrub may act on the list behind it.
-	if self.ui.transition_overlay and self.ui.transition_overlay.active_modal then
+	-- right-button scrub may act on the list behind it. The settings overlay
+	-- covers the return area, so entering it must not refocus the list, but
+	-- the scrub still works over the exposed list (its mouse_over is false
+	-- while the pointer is over the panel itself).
+	local overlay = self.ui.transition_overlay
+	if overlay and overlay.active_modal then
 		self.in_return_area = false
 		return
 	end
@@ -326,7 +339,8 @@ function SongSelect:update(dt)
 	local mouse_x, mouse_y = love.mouse.getPosition()
 	local local_x, local_y = self.root.world_transform:inverseTransformPoint(mouse_x, mouse_y)
 	local in_return_area = local_x >= 0 and local_x < RETURN_AREA_WIDTH
-	if in_return_area and not self.in_return_area then
+	local settings_open = overlay and overlay.settings_panel and overlay.settings_panel.open
+	if in_return_area and not self.in_return_area and not settings_open then
 		self.chart_tree:focusSelectedChart()
 	end
 	self.in_return_area = in_return_area

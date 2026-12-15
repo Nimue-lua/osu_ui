@@ -25,9 +25,9 @@ local function setup()
 		assert(screen, name)
 		return screen
 	end
-	-- As the real UserInterface does: navigation closes any modal.
+	-- As the real UserInterface does: navigation closes any panel.
 	function ui:setScreen(screen, keep)
-		if ui.transition_overlay then ui.transition_overlay:hideModal() end
+		if ui.transition_overlay then ui.transition_overlay:hidePanels() end
 		return manager:setScreen(screen, keep)
 	end
 	function ui:loadSelectedChart() end
@@ -411,7 +411,8 @@ function test.ctrl_o_toggles_settings(t)
 	t:eq(panel.open, false)
 	manager:receive(ctrl_o, ctrl)
 	t:eq(panel.open, true, "Ctrl+O opens the panel in the main menu")
-	t:eq(ui.transition_overlay.active_modal, panel, "the overlay owns the panel")
+	t:eq(ui.transition_overlay.active_modal, nil, "the settings panel is an overlay, not a modal")
+	t:eq(ui.transition_overlay.modal_blocker.visible, false, "no full-screen blocker behind the settings overlay")
 	manager:receive(ctrl_o, ctrl)
 	t:eq(panel.open, false, "Ctrl+O again closes it")
 
@@ -429,7 +430,7 @@ function test.ctrl_o_toggles_settings(t)
 end
 
 ---@param t testing.T
-function test.modal_blocks_screen_below(t)
+function test.settings_overlay_leaves_screen_below_usable(t)
 	local ui, manager = setupUi()
 	local select = ui:ensureScreen("song_select")
 	local panel = ui.transition_overlay.settings_panel
@@ -439,7 +440,7 @@ function test.modal_blocks_screen_below(t)
 	local starts = 0
 	ui.api.play.start = function(_, _, f)
 		starts = starts + 1
-		f(false, "blocked")
+		f(false, "no chart")
 	end
 	---@type gui.ModifierKeys
 	local ctrl = {control = true, shift = false, alt = false, super = false}
@@ -452,6 +453,7 @@ function test.modal_blocks_screen_below(t)
 
 	send({name = "keypressed", "o"}, ctrl)
 	t:eq(panel.open, true, "Ctrl+O through the queue opens the shared panel")
+	t:eq(ui.transition_overlay.active_modal, nil, "the settings panel is not a modal")
 	step(manager, 0.6)
 
 	send({name = "textinput", "vsync"}, none)
@@ -459,11 +461,38 @@ function test.modal_blocks_screen_below(t)
 	t:eq(select.search, "", "chart search untouched")
 
 	send({name = "keypressed", "return"}, none)
-	t:eq(starts, 0, "Enter behind the panel does not start play")
+	t:eq(starts, 1, "Enter still starts play behind the overlay")
+	-- The failed load re-enters select; let its slide-in finish so the tree
+	-- is back at rest (off-screen views are culled from input).
+	step(manager, 1)
 
-	local scroll = select.chart_tree.scroll_current
+	-- Down from the only chart of the first set moves on into the next set.
+	local set_index = ui.api.charts:getSelectedSetIndex()
 	send({name = "keypressed", "down"}, none)
-	t:eq(select.chart_tree.scroll_current, scroll, "list does not scroll behind the panel")
+	t:eq(ui.api.charts:getSelectedSetIndex(), set_index + 1, "arrows still navigate the list behind the overlay")
+
+	-- Pointer outside the panel's rect (~40% of the width) reaches the chart
+	-- list; inside it the panel itself is hit. Neither needs a blocker.
+	local Inputs = require("gui.input.Inputs")
+	local function hits_at(x, y)
+		local inputs = Inputs()
+		inputs:beginFrame(x, y)
+		manager:acceptInputs(inputs)
+		return inputs.mouse_hits
+	end
+	local function is_hit(hits, view)
+		for _, hit in ipairs(hits) do
+			if hit == view then return true end
+		end
+		return false
+	end
+	local outside = hits_at(1200, 450)
+	t:assert(is_hit(outside, select.chart_tree), "chart list is hit outside the overlay")
+	t:assert(not is_hit(outside, panel), "overlay is not hit outside its rect")
+	t:assert(not is_hit(outside, ui.transition_overlay.modal_blocker), "no blocker outside the overlay")
+	local inside = hits_at(100, 450)
+	t:assert(is_hit(inside, panel), "overlay is hit inside its rect")
+	t:assert(not is_hit(inside, ui.transition_overlay.modal_blocker), "no blocker inside the overlay either")
 
 	send({name = "keypressed", "escape"}, none)
 	t:eq(panel.search, "", "first Escape clears the panel search")
@@ -490,6 +519,7 @@ function test.mods_modal_syncs_line_and_preview(t)
 	overlay:showMods()
 	t:eq(mods.open, true)
 	t:eq(overlay.active_modal, mods)
+	t:eq(overlay.modal_blocker.visible, true, "a true modal still blocks the screen behind it")
 
 	t:eq(ui.api.play:getToggle("constant_scroll"), false)
 	mods.checkboxes["constant_scroll"]:onMouseClick({button = 1})
@@ -502,6 +532,7 @@ function test.mods_modal_syncs_line_and_preview(t)
 
 	overlay:hideModal()
 	t:eq(mods.open, false)
+	t:eq(overlay.modal_blocker.visible, false, "closing the modal lifts the blocker")
 	t:assert(select.bottom_bar.mods_line.text:sub(1, 4) == "1.05", "mods line shows the new rate: " .. select.bottom_bar.mods_line.text)
 end
 

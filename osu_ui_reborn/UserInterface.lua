@@ -207,13 +207,13 @@ function UserInterface:openScore(index)
 	end)
 end
 
--- Modals do not follow navigation: whichever screen comes next starts clean.
+-- Panels do not follow navigation: whichever screen comes next starts clean.
 ---@param screen gui.Screen
 ---@param keep_previous_visible boolean?
 ---@return boolean changed
 function UserInterface:setScreen(screen, keep_previous_visible)
 	if self.transition_overlay then
-		self.transition_overlay:hideModal()
+		self.transition_overlay:hidePanels()
 	end
 	return RizuUserInterface.setScreen(self, screen, keep_previous_visible)
 end

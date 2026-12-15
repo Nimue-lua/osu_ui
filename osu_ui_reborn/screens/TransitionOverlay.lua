@@ -55,10 +55,10 @@ end
 ---fadeFromBlack when black is reached, then fadeFromBlack to reveal.
 ---@class osu_ui_reborn.screens.TransitionOverlay : gui.Screen
 ---@operator call: osu_ui_reborn.screens.TransitionOverlay
----@field modal_root gui.View Hosts the shared modal panels, below the fade, blocker and spinner.
----@field modal_blocker osu_ui_reborn.views.MouseBlocker
+---@field panel_root gui.View Hosts the shared panels, below the fade, blocker and spinner.
+---@field modal_blocker osu_ui_reborn.views.MouseBlocker Blocks the screen behind the active modal only.
 ---@field active_modal gui.View?
----@field settings_panel osu_ui_reborn.views.SettingsOverlay?
+---@field settings_panel osu_ui_reborn.views.SettingsOverlay? A non-modal overlay: no blocker or focus scope, so the exposed screen stays interactive.
 ---@field mods_panel osu_ui_reborn.views.ModsOverlay?
 ---@field notification_toast osu_ui_reborn.views.Label
 ---@field notification_age number?
@@ -101,17 +101,19 @@ function TransitionOverlay:new(api, config, ui)
 	self.modal_scoped = false
 	self.ui = ui
 
-	-- The one shared modal host. Panels are added to modal_root (below the
-	-- fade, blocker and spinner) and only one is active at a time.
-	self.modal_root = self.root:add(View()):anchorFill(0, 0, 0, 0)
-	self.modal_blocker = self.modal_root:add(MouseBlocker()):anchorFill(0, 0, 0, 0)
+	-- The one shared panel host. Panels are added to panel_root (below the
+	-- fade, blocker and spinner) and only one is open at a time. The mods panel
+	-- is a modal (blocker + focus scope below); the settings panel is a
+	-- side overlay covering ~40% of the width, so it takes neither: input
+	-- outside its rect reaches the screen behind it.
+	self.panel_root = self.root:add(View()):anchorFill(0, 0, 0, 0)
+	self.modal_blocker = self.panel_root:add(MouseBlocker()):anchorFill(0, 0, 0, 0)
 	self.modal_blocker:setVisible(false)
 	if api then
-		self.settings_panel = self.modal_root:add(SettingsOverlay(api, config)):setVisible(false)
-		self.mods_panel = self.modal_root:add(ModsOverlay(api.play)):setVisible(false)
-		for _, panel in pairs({self.settings_panel, self.mods_panel}) do
-			panel.on_close_requested = function() self:hideModal() end
-		end
+		self.settings_panel = self.panel_root:add(SettingsOverlay(api, config)):setVisible(false)
+		self.mods_panel = self.panel_root:add(ModsOverlay(api.play)):setVisible(false)
+		self.settings_panel.on_close_requested = function() self:hideSettings() end
+		self.mods_panel.on_close_requested = function() self:hideModal() end
 	end
 
 	-- Passive toasts for posted notifications, errors included. Never takes
@@ -159,10 +161,14 @@ function TransitionOverlay:blocksInput()
 	return self.phase == "out" or self.phase == "loading"
 end
 
+---Shows a true modal (the mods panel): full-screen blocker and a focus
+---scope, so the screen behind it takes no input. The settings overlay is
+---not a modal; see showSettings.
 ---@param view gui.View
 ---@return boolean shown
 function TransitionOverlay:showModal(view)
 	if self.active_modal == view then return false end
+	self:hideSettings()
 	if self.active_modal then self:hideModal() end
 	self.active_modal = view
 	view:setVisible(true)
@@ -216,22 +222,56 @@ function TransitionOverlay:toggleModal(view)
 	return self:showModal(view)
 end
 
+---@return boolean hidden
+function TransitionOverlay:hideSettings()
+	local panel = self.settings_panel
+	if not panel or not panel.open then return false end
+	panel:hide()
+	local inputs = self.inputs
+	if inputs and inputs.keyboard_focus == panel then
+		inputs:setKeyboardFocus(nil, {control = false, shift = false, alt = false, super = false})
+	end
+	return true
+end
+
+---Closes whichever panel is open (modal or settings overlay), for navigation and unload.
+---@return boolean hidden
+function TransitionOverlay:hidePanels()
+	local hidden = self:hideModal()
+	if self:hideSettings() then hidden = true end
+	return hidden
+end
+
+---Shows the settings overlay. Unlike a modal it installs no blocker and no
+---focus scope, so pointer and keys outside its rect still reach the screen
+---behind it; it only takes keyboard focus so Escape, Backspace and typing
+---go to its search first, and keys it does not handle fall through.
 ---@return boolean
 function TransitionOverlay:showSettings()
-	if not self.settings_panel then return false end
+	local panel = self.settings_panel
+	if not panel or panel.open then return false end
 	-- The options panel does not open over a play.
 	local ui = self.ui
 	if ui and ui.gameplay and ui.screen_manager.input_screen == ui.gameplay then
 		return false
 	end
-	return self:showModal(self.settings_panel)
+	self:hideModal()
+	panel:setVisible(true)
+	panel:show()
+	love.keyboard.setTextInput(true)
+	love.keyboard.setKeyRepeat(true)
+	local inputs = self.inputs
+	if inputs and panel.flat_index then
+		inputs:setKeyboardFocus(panel, {control = false, shift = false, alt = false, super = false})
+	end
+	return true
 end
 
 ---@return boolean
 function TransitionOverlay:toggleSettings()
 	if not self.settings_panel then return false end
-	if self.active_modal == self.settings_panel then
-		return self:hideModal()
+	if self.settings_panel.open then
+		return self:hideSettings()
 	end
 	return self:showSettings()
 end
@@ -256,7 +296,7 @@ function TransitionOverlay:showNotification(notification)
 end
 
 function TransitionOverlay:unload()
-	self:hideModal()
+	self:hidePanels()
 	if self.unsubscribe_notification then
 		self.unsubscribe_notification()
 		self.unsubscribe_notification = nil
@@ -284,8 +324,9 @@ function TransitionOverlay:receive(event, modifiers)
 		self:toggleSettings()
 		return true
 	end
-	-- Not handled: the event still dispatches to the modal's views. The screen
-	-- below guards on active_modal and stays out of the way.
+	-- Not handled: the event still dispatches to the panel's views. A true
+	-- modal's screen below guards on active_modal; the settings overlay
+	-- only takes the keys it handles and lets the rest fall through.
 	return false
 end
 

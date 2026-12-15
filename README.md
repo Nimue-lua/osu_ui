@@ -34,7 +34,9 @@ This initial package contains:
   changing the Chart flashes the screen white briefly, reveals the Chart info line by line
   and pops the ranked icon, as in osu!;
 - osu!'s options panel, from the main menu and song select: section tabs, search by typing, checkboxes,
-  sliders and dropdowns. Only settings that are saved and applied are shown.
+  sliders and dropdowns. Only settings that are saved and applied are shown. It is an overlay, not a
+  modal: it covers only the left ~40% of the screen, so the rest of the screen stays clickable and
+  keyboard shortcuts still work while it is open (only typing, Backspace and Escape go to its search).
 - osu!stable's volume dials (master, effect and music) in the bottom-right corner, over every screen.
   They appear only after Alt+wheel (changes the active volume by 5%, or 1 dB steps when the volume
   scale is logarithmic) or a volume change in the settings, and hide again after a second. While they
