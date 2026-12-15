@@ -90,9 +90,9 @@ function test.main_to_select_fades_to_black(t)
 	-- The diff table and mods line ride the bottom bar and keep their places: the diff
 	-- table's bottom edge is 663 and the mods line's top is 633 in the 768-high space,
 	-- scaled to the 900-high window.
-	local _, diff_y = select.diff_table:getWorldPosition()
-	t:aeq(diff_y, (663 - select.diff_table.height) * 900 / 768, 1)
-	local _, mods_y = select.mods_line:getWorldPosition()
+	local _, diff_y = select.bottom_bar.diff_table:getWorldPosition()
+	t:aeq(diff_y, (663 - select.bottom_bar.diff_table.height) * 900 / 768, 1)
+	local _, mods_y = select.bottom_bar.mods_line:getWorldPosition()
 	t:aeq(mods_y, 633 * 900 / 768, 1)
 end
 
@@ -205,7 +205,7 @@ function test.select_background_dim_flash_and_reveal(t)
 	t:assert(select.dim_alpha > 0.12 and select.dim_alpha < 0.25, "dim eased partway")
 	t:aeq(select.flash.opacity, 0.05, 0.01)
 	-- The Chart info reveals line by line, each starting after its delay.
-	local alphas = select.header.alphas
+	local alphas = select.top_bar.header.alphas
 	t:aeq(alphas[1], 0.625, 0.02)
 	t:aeq(alphas[2], 0.375, 0.02)
 	t:aeq(alphas[3], 0.125, 0.02)
@@ -216,7 +216,7 @@ function test.select_background_dim_flash_and_reveal(t)
 	t:aeq(select.dim_alpha, 0.4, 0.03, "dim reached osu!'s level")
 	t:eq(select.flash.opacity, 0, "flash faded out")
 	for i = 1, 5 do
-		t:eq(select.header.alphas[i], 1, "line " .. i .. " revealed")
+		t:eq(select.top_bar.header.alphas[i], 1, "line " .. i .. " revealed")
 	end
 
 	-- Parallax: 1.01 overscan, and the offset sits opposite the cursor.
@@ -296,7 +296,7 @@ end
 ---@param t testing.T
 function test.player_info_online_stats(t)
 	local manager, ui, main, select = setup()
-	local info = select.player_info
+	local info = select.bottom_bar.player_info
 	local PackageConfig = require("osu_ui_reborn.Config")
 	manager:setScreen(select)
 	step(manager, 0.5)
@@ -497,7 +497,7 @@ function test.mods_modal_syncs_line_and_preview(t)
 
 	overlay:hideModal()
 	t:eq(mods.open, false)
-	t:assert(select.mods_line.text:sub(1, 4) == "1.05", "mods line shows the new rate: " .. select.mods_line.text)
+	t:assert(select.bottom_bar.mods_line.text:sub(1, 4) == "1.05", "mods line shows the new rate: " .. select.bottom_bar.mods_line.text)
 end
 
 ---@param t testing.T
@@ -537,6 +537,34 @@ function test.loading_survives_rebuild(t)
 	t:eq(ui.transition_overlay.phase, "idle", "current overlay finished the fade")
 
 	ui.api.notifications.post = real_post
+end
+
+---@param t testing.T
+function test.sort_change_syncs_top_bar_during_refresh(t)
+	local manager, ui, main, select = setup()
+	manager:setScreen(select)
+	step(manager, 0.5)
+	local bar = select.top_bar
+
+	-- A refresh is in flight (the tree faded out ahead of the new list).
+	select.chart_tree:fadeOut()
+	t:eq(select.chart_tree.list_fading_out, true)
+
+	local option = assert(bar.sort_options[3])
+	t:eq(option.value, "difficulty")
+	bar.sort_combo:choose(3)
+	t:eq(ui.api.charts:getSort(), "difficulty")
+	t:eq(bar.sort_combo.text, "By Difficulty", "combo shows the new sort")
+	t:eq(bar.tabs[2].active, true, "the difficulty tab is lit")
+	t:eq(bar.tabs[1].active, false)
+	step(manager, 0.5)
+
+	-- No collections: syncing leaves the combo alone instead of clearing it.
+	local before = bar.collection_combo.options
+	ui.api.charts.getCollections = function() return {} end
+	bar:syncCollections()
+	t:eq(bar.collection_combo.options, before, "empty collections leave the combo alone")
+	ui.api.charts.getCollections = nil
 end
 
 return test

@@ -1,10 +1,7 @@
 local VirtualizedList = require("gui.VirtualizedList")
-local Painter = require("gui.Painter")
-local Easing = require("gui.anim.Easing")
-local Format = require("sphere.views.Format")
 
+local ChartTreePanel = require("osu_ui_reborn.views.ChartTreePanel")
 local Projection = require("osu_ui_reborn.ChartTreeProjection")
-local Resources = require("osu_ui_reborn.Resources")
 
 -- osu!stable's song select tree (BeatmapTreeManager, BeatmapTreeItem). Its values are in a
 -- 480-high space and are multiplied by 1.6 here.
@@ -19,7 +16,7 @@ local OPEN_X = -80 -- 50
 local CURVE_MAX = 320 -- 200
 local CURVE_SLOPE = 120 -- 75
 -- Panel centre below the row's top, as in the legacy osu_ui entry.
-local PANEL_CENTER = 45
+local PANEL_CENTER = ChartTreePanel.PANEL_CENTER
 -- The selected panel's centre stays 220 from the top (ReturnToHoveredItem).
 local FOCUS_Y = 352
 local FOCUS_TOP = FOCUS_Y - PANEL_CENTER
@@ -35,7 +32,6 @@ local THROWING_DECAY = 0.996
 local FOCUS_DECAY = 0.99
 local WHEEL_IMPULSE = 0.4
 local FLASH_TIME = 1
-local FLASH_AMOUNT = 0.3
 local COLOR_RATE = 10
 local FADE_IN_TIME = 0.2
 local LIST_FADE_IN_TIME = 0.3
@@ -46,10 +42,6 @@ local LIST_FADE_OUT_TIME = 0.15
 local LIST_FADE_OUT_MAX = 1
 -- Rows outside the viewport that still move, so panels do not pop in at its edges.
 local OVERSCAN = ROW_STEP * 4
-local MAX_STARS = 10
-local STAR_SCALE = 0.45
-local STAR_SPACING = 27
-local ease_out_back = Easing.resolve("OutBack")
 
 ---@param r integer
 ---@param g integer
@@ -64,9 +56,7 @@ local PINK = bytes(235, 73, 153, 240)
 local ORANGE = bytes(233, 104, 0, 240)
 local BLUE = bytes(0, 150, 236, 240)
 local WHITE = bytes(255, 255, 255, 220)
-local TEXT_INACTIVE = {1, 1, 1}
-local TEXT_ACTIVE = {0, 0, 0}
-local STAR_LAMP = {0.99, 0.98, 0.44}
+
 
 ---@class osu_ui_reborn.views.ChartTreeList.Panel
 ---@field x number
@@ -98,6 +88,7 @@ local STAR_LAMP = {0.99, 0.98, 0.44}
 ---@field pick_chart "first"|"last"|nil Which Chart to select once the newly selected set opens.
 ---@field scroll_v number Scroll velocity in stable units (480-space px/ms).
 ---@field scroll_decay number Per-millisecond velocity decay.
+---@field painter osu_ui_reborn.views.ChartTreePanel
 ---@field unsubscribers (fun())[]
 local ChartTreeList = VirtualizedList + {}
 
@@ -122,11 +113,7 @@ function ChartTreeList:new(charts, on_play)
 	self.scroll_decay = THROWING_DECAY
 	self.handles_keyboard_input = true
 	self.item_height = ROW_STEP
-	self.panel_sprite = Resources.sprites["menu-button-background"]
-	self.mode_sprite = Resources.sprites["mode-mania-small-for-charts"]
-	self.star_sprite = Resources.sprites.star
-	self.title_font = Resources.getFont(22)
-	self.info_font = Resources.getFont(16)
+	self.painter = ChartTreePanel()
 
 	if charts:getChartCount() > 0 then
 		self.children_set = charts:getSelectedSetIndex()
@@ -531,7 +518,7 @@ function ChartTreeList:updateHover(scroll)
 	self.hover_index = nil
 	if self.mouse_over then
 		local local_x, local_y = self.world_transform:inverseTransformPoint(love.mouse.getPosition())
-		local width, height = self.panel_sprite:getDimensions()
+		local width, height = self.painter:getPanelSize()
 		---@param index integer
 		---@return boolean
 		local function hits(index)
@@ -595,71 +582,6 @@ function ChartTreeList:onKeyDown(e)
 	end
 end
 
----@param panel osu_ui_reborn.views.ChartTreeList.Panel
----@param alpha number
-local function setTextColor(panel, alpha)
-	local t = panel.active
-	Painter.setColorRgb(
-		TEXT_INACTIVE[1] + (TEXT_ACTIVE[1] - TEXT_INACTIVE[1]) * t,
-		TEXT_INACTIVE[2] + (TEXT_ACTIVE[2] - TEXT_INACTIVE[2]) * t,
-		TEXT_INACTIVE[3] + (TEXT_ACTIVE[3] - TEXT_INACTIVE[3]) * t,
-		alpha
-	)
-end
-
----@private
----@param item rizu.api.Chart
----@param panel osu_ui_reborn.views.ChartTreeList.Panel
----@param x number
----@param y number
----@param alpha number
-function ChartTreeList:drawStars(item, panel, x, y, alpha)
-	local stars = math.min(MAX_STARS, item.osu_diff or 0)
-	if item.lamp then
-		Painter.setColorRgb(STAR_LAMP[1], STAR_LAMP[2], STAR_LAMP[3], alpha)
-	else
-		setTextColor(panel, alpha)
-	end
-	local sprite = self.star_sprite
-	local width, height = sprite:getDimensions()
-	for i = 1, math.ceil(stars) do
-		-- Stable grows each star with OutBack, one after the other, when the panel appears.
-		local appear = ease_out_back(math.min(1, math.max(0, (panel.age - 0.05 - (i - 1) * 0.08) / 0.5)))
-		local scale = STAR_SCALE * (math.min(math.max(stars - i + 1, 0.2), 1) + i * 0.03) * appear
-		if scale > 0 then
-			sprite:draw(x + (i - 1) * STAR_SPACING, y, 0, scale, scale, width / 2, height / 2)
-		end
-	end
-end
-
----@private
----@param row osu_ui_reborn.ChartTreeProjection.Row
----@param panel osu_ui_reborn.views.ChartTreeList.Panel
----@param scroll number
-function ChartTreeList:drawPanel(row, panel, scroll)
-	local panel_height = self.panel_sprite:getHeight()
-	local x, y = panel.x, panel.y - scroll
-	local alpha = panel.alpha * self.list_alpha
-	local color = panel.color
-	local flash = 1 + panel.flash * FLASH_AMOUNT
-	Painter.setColorRgb(math.min(1, color[1] * flash), math.min(1, color[2] * flash), math.min(1, color[3] * flash),
-		color[4] * alpha)
-	self.panel_sprite:draw(x, y + PANEL_CENTER - panel_height / 2)
-
-	local item = self:getItem(row)
-	if item and item.loaded ~= false then
-		setTextColor(panel, alpha)
-		self.title_font:print(item.title or "", x + 55, y + 5)
-		self.info_font:print(("%s // %s"):format(item.artist or "", item.creator or ""), x + 55, y + 27)
-		if row.kind == "chart" then
-			local scale = 0.8
-			self.mode_sprite:draw(x + 20, y + 7, 0, scale, scale)
-			self.info_font:print(("%s (%s)"):format(item.name or "", Format.inputMode(item.inputmode)), x + 55, y + 45)
-			self:drawStars(item, panel, x + 57 + STAR_SPACING / 2, y + 74, alpha)
-		end
-	end
-end
-
 function ChartTreeList:draw()
 	local p = self.projection
 	local scroll = self:getVisualScrollPosition()
@@ -671,12 +593,13 @@ function ChartTreeList:draw()
 			local row = assert(p:getRow(index))
 			local panel = self.panels[getKey(row)]
 			if panel and panel ~= selected and (panel.alpha < 1) == (pass == 1) then
-				self:drawPanel(row, panel, scroll)
+				self.painter:draw(row.kind, self:getItem(row), panel, scroll, self.list_alpha)
 			end
 		end
 	end
 	if selected then
-		self:drawPanel(assert(p:getRow(p.expanded_set_index + self.last_chart - 1)), selected, scroll)
+		local row = assert(p:getRow(p.expanded_set_index + self.last_chart - 1))
+		self.painter:draw(row.kind, self:getItem(row), selected, scroll, self.list_alpha)
 	end
 end
 
