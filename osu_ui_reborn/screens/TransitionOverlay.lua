@@ -2,9 +2,12 @@ local Screen = require("gui.Screen")
 local View = require("gui.View")
 local Painter = require("gui.Painter")
 
+local Label = require("osu_ui_reborn.views.Label")
+local ModsOverlay = require("osu_ui_reborn.views.ModsOverlay")
 local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
 local Rectangle = require("osu_ui_reborn.views.Rectangle")
 local Resources = require("osu_ui_reborn.Resources")
+local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
 
 local lg = love.graphics
 
@@ -51,6 +54,16 @@ end
 ---fadeFromBlack when black is reached, then fadeFromBlack to reveal.
 ---@class osu_ui_reborn.screens.TransitionOverlay : gui.Screen
 ---@operator call: osu_ui_reborn.screens.TransitionOverlay
+---@field modal_root gui.View Hosts the shared modal panels, below the fade, blocker and spinner.
+---@field modal_blocker osu_ui_reborn.views.MouseBlocker
+---@field active_modal gui.View?
+---@field settings_panel osu_ui_reborn.views.SettingsOverlay?
+---@field mods_panel osu_ui_reborn.views.ModsOverlay?
+---@field notification_toast osu_ui_reborn.views.Label
+---@field notification_age number?
+---@field private modal_scoped boolean
+---@field private ui osu_ui_reborn.UserInterface?
+---@field private unsubscribe_notification fun()?
 ---@field black osu_ui_reborn.views.Rectangle
 ---@field blocker osu_ui_reborn.views.MouseBlocker
 ---@field spinner gui.View
@@ -68,7 +81,10 @@ end
 ---@field spinner_colour gui.Color
 local TransitionOverlay = Screen + {}
 
-function TransitionOverlay:new()
+---@param api rizu.api.GameApi?
+---@param config osu_ui_reborn.Config?
+---@param ui osu_ui_reborn.UserInterface?
+function TransitionOverlay:new(api, config, ui)
 	Screen.new(self)
 	self.level = 0
 	self.phase = "idle"
@@ -80,6 +96,31 @@ function TransitionOverlay:new()
 	self.spinner_scale = 0.5
 	self.spinner_angle = 0
 	self.spinner_colour = COLOURS[1]
+	self.modal_scoped = false
+	self.ui = ui
+
+	-- The one shared modal host. Panels are added to modal_root (below the
+	-- fade, blocker and spinner) and only one is active at a time.
+	self.modal_root = self.root:add(View()):anchorFill(0, 0, 0, 0)
+	self.modal_blocker = self.modal_root:add(MouseBlocker()):anchorFill(0, 0, 0, 0)
+	self.modal_blocker:setVisible(false)
+	if api then
+		self.settings_panel = self.modal_root:add(SettingsOverlay(api, config)):setVisible(false)
+		self.mods_panel = self.modal_root:add(ModsOverlay(api.play)):setVisible(false)
+		for _, panel in pairs({self.settings_panel, self.mods_panel}) do
+			panel.on_close_requested = function() self:hideModal() end
+		end
+	end
+
+	-- Passive toasts for posted notifications, errors included. Never takes
+	-- focus or input.
+	self.notification_toast = self.root:add(Label(Resources.getFont(18), "", {1, 1, 1, 1}, "right"):setShadow(true))
+	self.notification_toast:setAlignment(1, 0):addPosition(-16, 16):setVisible(false)
+	if api and api.notifications then
+		self.unsubscribe_notification = api.notifications:on("posted", function(notification)
+			self:showNotification(notification)
+		end)
+	end
 
 	self.black = self.root:add(Rectangle({0, 0, 0, 1}))
 	self.black:anchorFill(0, 0, 0, 0):setOpacity(0)
@@ -110,10 +151,126 @@ function TransitionOverlay:blocksInput()
 	return self.phase == "out" or self.phase == "loading"
 end
 
----@param event {name: string, [integer]: any}
+---@param view gui.View
+---@return boolean shown
+function TransitionOverlay:showModal(view)
+	if self.active_modal == view then return false end
+	if self.active_modal then self:hideModal() end
+	self.active_modal = view
+	view:setVisible(true)
+	if view.show then view:show() end
+	self.modal_blocker:setVisible(true)
+	love.keyboard.setTextInput(true)
+	love.keyboard.setKeyRepeat(true)
+	local inputs = self.inputs
+	if inputs and view.flat_index then
+		inputs:pushFocusScope(view)
+		self.modal_scoped = true
+		if view.handles_keyboard_input then
+			inputs:setKeyboardFocus(view, {control = false, shift = false, alt = false, super = false})
+		end
+	end
+	return true
+end
+
+---@return boolean hidden
+function TransitionOverlay:hideModal()
+	local view = self.active_modal
+	if not view then return false end
+	self.active_modal = nil
+	if view.hide then view:hide() end
+	self.modal_blocker:setVisible(false)
+	local inputs = self.inputs
+	if inputs then
+		if self.modal_scoped then
+			local scopes = inputs.focus_scopes
+			if scopes[#scopes] and scopes[#scopes].root == view then
+				if inputs.keyboard_focus == view then
+					inputs:setKeyboardFocus(nil, {control = false, shift = false, alt = false, super = false})
+				end
+				inputs:popFocusScope(view)
+			end
+			self.modal_scoped = false
+		end
+		-- Menu screens keep text input on (search/settings); gameplay turns
+		-- it off again when it enters.
+		love.keyboard.setTextInput(true)
+	end
+	return true
+end
+
+---@param view gui.View
+---@return boolean toggled
+function TransitionOverlay:toggleModal(view)
+	if self.active_modal == view then
+		return self:hideModal()
+	end
+	return self:showModal(view)
+end
+
 ---@return boolean
-function TransitionOverlay:receive(event)
-	return self:blocksInput()
+function TransitionOverlay:showSettings()
+	if not self.settings_panel then return false end
+	-- The options panel does not open over a play.
+	local ui = self.ui
+	if ui and ui.gameplay and ui.screen_manager.input_screen == ui.gameplay then
+		return false
+	end
+	return self:showModal(self.settings_panel)
+end
+
+---@return boolean
+function TransitionOverlay:toggleSettings()
+	if not self.settings_panel then return false end
+	if self.active_modal == self.settings_panel then
+		return self:hideModal()
+	end
+	return self:showSettings()
+end
+
+---@return boolean
+function TransitionOverlay:showMods()
+	if not self.mods_panel then return false end
+	return self:showModal(self.mods_panel)
+end
+
+---@param notification rizu.api.Notification
+function TransitionOverlay:showNotification(notification)
+	local text = notification.text and (notification.title .. ": " .. notification.text) or notification.title
+	local color = {1, 1, 1, 1}
+	if notification.kind == "error" then
+		color = {1, 0.6, 0.55, 1}
+	elseif notification.kind == "success" then
+		color = {0.6, 1, 0.7, 1}
+	end
+	self.notification_toast:setText(text):setColor(color):setOpacity(1):setVisible(true)
+	self.notification_age = 0
+end
+
+function TransitionOverlay:unload()
+	self:hideModal()
+	if self.unsubscribe_notification then
+		self.unsubscribe_notification()
+		self.unsubscribe_notification = nil
+	end
+	Screen.unload(self)
+end
+
+---@param event {name: string, [integer]: any}
+---@param modifiers gui.ModifierKeys?
+---@return boolean
+function TransitionOverlay:receive(event, modifiers)
+	if self:blocksInput() then
+		return true
+	end
+	if event.name == "keypressed" and event[1] == "o" and not event[3]
+		and modifiers and modifiers.control then
+		self:toggleSettings()
+		return true
+	end
+	-- Not handled: the event still dispatches to the modal's views. The screen
+	-- below guards on active_modal and stays out of the way.
+	return false
 end
 
 ---Fades to black, then calls done at full black. done chooses what happens
@@ -201,6 +358,16 @@ function TransitionOverlay:update(dt)
 	self.black:setOpacity(self.level)
 	self.blocker:setVisible(self:blocksInput())
 	self.spinner:setVisible(self.spinner_active and self.spinner_alpha > 0)
+
+	if self.notification_age then
+		self.notification_age = self.notification_age + dt
+		local age = self.notification_age
+		self.notification_toast:setOpacity(math.max(0, math.min(1, 4 - age)))
+		if age >= 4 then
+			self.notification_toast:setVisible(false)
+			self.notification_age = nil
+		end
+	end
 end
 
 return TransitionOverlay

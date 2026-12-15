@@ -82,12 +82,12 @@ local ELEMENT_VIEWS = {
 ---@field group_lines {[osu_ui_reborn.SettingsSections.Group]: osu_ui_reborn.views.Rectangle}
 ---@field group_names {[osu_ui_reborn.SettingsSections.Group]: osu_ui_reborn.views.Label}
 ---@field element_views {[osu_ui_reborn.SettingsSections.Element]: gui.View}
----@field visible {[table]: true}
+---@field shown_sections {[table]: true} Sections/groups/elements matching the search. (Not `visible`: that is View's own flag.)
 ---@field hovered gui.View?
 ---@field highlight_y gui.anim.TweenValue
 ---@field highlight_height gui.anim.TweenValue
 ---@field highlight_alpha number
----@field scoped boolean The panel holds a keyboard focus scope.
+---@field on_close_requested fun()? Set by the host overlay; closing goes through it so focus and capture are restored.
 ---@field sections_height number Height of the visible sections, which is also how far they scroll.
 local SettingsOverlay = View + {}
 
@@ -110,7 +110,6 @@ function SettingsOverlay:new(api, config)
 	self.handles_keyboard_input = true
 	self.keyboard_input_fallback = true
 	self.open = false
-	self.scoped = false
 	self.search = ""
 	self.reveal = TweenValue({duration = 0.5, easing = "outQuad"})
 	local elastic = Easing.resolve("OutElastic")
@@ -124,7 +123,7 @@ function SettingsOverlay:new(api, config)
 	self.group_lines = {}
 	self.group_names = {}
 	self.element_views = {}
-	self.visible = {}
+	self.shown_sections = {}
 	self.sections_height = 0
 
 	self.inner:add(Rectangle({0, 0, 0, 1})):anchorFixed(0, 0, TABS_WIDTH, 0):fillHeight(0, 0)
@@ -164,7 +163,7 @@ function SettingsOverlay:new(api, config)
 		self.tabs[section] = self.tab_column:add(SettingsTab(section.icon, function() self:scrollToSection(section) end))
 	end
 
-	self.inner:add(BackButton(Resources.getFont(20), function() self:hide() end)):setAlignment(0, 1)
+	self.inner:add(BackButton(Resources.getFont(20), function() self:requestClose() end)):setAlignment(0, 1)
 	-- Outside the clip: the tooltip may reach past the panel.
 	self.tooltip = self:add(SettingsTooltip())
 
@@ -201,7 +200,7 @@ end
 ---Shows the options that match the search and places them one under another.
 ---@private
 function SettingsOverlay:layout()
-	local visible = self.visible
+	local visible = self.shown_sections
 	local y = SECTIONS_Y
 	local tabs = 0
 	for _, section in ipairs(self.sections) do
@@ -257,7 +256,7 @@ function SettingsOverlay:applySearch()
 		self.search = self.search:sub(1, offset - 1)
 		visible, any = SettingsSearch.filter(self.sections, self.search)
 	end
-	self.visible = visible
+	self.shown_sections = visible
 	self:layout()
 end
 
@@ -275,7 +274,7 @@ end
 ---@private
 ---@param section osu_ui_reborn.SettingsSections.Section
 function SettingsOverlay:scrollToSection(section)
-	if self.visible[section] then
+	if self.shown_sections[section] then
 		self.scroll:scrollTo(self.section_y[section] - SECTIONS_Y)
 	end
 end
@@ -304,14 +303,6 @@ function SettingsOverlay:show()
 	self.open = true
 	self:setEnabled(true)
 	self.reveal:set(1)
-	love.keyboard.setTextInput(true)
-	love.keyboard.setKeyRepeat(true)
-	local inputs = self.screen and self.screen.inputs
-	if inputs and not self.scoped and self.flat_index then
-		-- Keeps the keys of the screen below, like the song list's arrows, while the panel is open.
-		inputs:pushFocusScope(self)
-		self.scoped = true
-	end
 end
 
 function SettingsOverlay:hide()
@@ -323,12 +314,15 @@ function SettingsOverlay:hide()
 			view.dropdown:close()
 		end
 	end
-	local inputs = self.screen and self.screen.inputs
-	local scopes = inputs and inputs.focus_scopes
-	if self.scoped and scopes and scopes[#scopes] and scopes[#scopes].root == self then
-		inputs:popFocusScope(self)
+end
+
+---Asks the host overlay to close this panel (which restores focus and text input).
+function SettingsOverlay:requestClose()
+	if self.on_close_requested then
+		self.on_close_requested()
+	else
+		self:hide()
 	end
-	self.scoped = false
 end
 
 ---Toggles the panel, for Ctrl+O.
@@ -338,10 +332,6 @@ function SettingsOverlay:toggle()
 	else
 		self:show()
 	end
-end
-
-function SettingsOverlay:unload()
-	self.scoped = false
 end
 
 function SettingsOverlay:onMouseDown()
@@ -381,7 +371,7 @@ function SettingsOverlay:onKeyDown(e)
 		elseif self.search ~= "" then
 			self:setSearch("")
 		else
-			self:hide()
+			self:requestClose()
 		end
 		return true
 	elseif key == "backspace" then
@@ -475,7 +465,7 @@ function SettingsOverlay:updateHeader()
 	local position = math.min(scroll, self.sections_height - SECTION_ACTIVE_MARGIN)
 	for section, tab in pairs(self.tabs) do
 		local top = (self.section_y[section] or 0) - SECTIONS_Y - SECTION_ACTIVE_MARGIN
-		tab:setActive(self.visible[section] == true and position >= top
+		tab:setActive(self.shown_sections[section] == true and position >= top
 			and position <= top + self.section_height[section])
 	end
 end

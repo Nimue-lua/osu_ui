@@ -26,6 +26,8 @@ local TARGET_HEIGHT = 768
 ---@field config osu_ui_reborn.Config
 ---@field transition_overlay osu_ui_reborn.screens.TransitionOverlay
 ---@field loading boolean A Chart or a score is being loaded.
+---@field pending_load {autoplay: boolean, generation: number, done: boolean}? The Chart load in flight; owned here so it survives rebuilds.
+---@field rebuild_generation number Bumped on every rebuild, so a load callback knows whether the screens it left are still current.
 ---@field rebuilding boolean The screens are being replaced: leaving them is not leaving the play.
 ---@field private prev_w number
 ---@field private prev_h number
@@ -41,6 +43,7 @@ function UserInterface:new(game, mount_path)
 	self.config = PackageConfig(LoveFilesystem(), tostring(Path(mount_path) .. "config.json"))
 	self.autoplay = false
 	self.loading = false
+	self.rebuild_generation = 0
 	self.rebuilding = false
 end
 
@@ -57,22 +60,30 @@ end
 ---@param autoplay boolean
 function UserInterface:loadSelectedChart(autoplay)
 	if self.loading then return end
-	self.loading = true
-	local overlay = self.transition_overlay
-	if not overlay:beginLoading() then
-		self.loading = false
+	if not self.transition_overlay:beginLoading() then
 		return
 	end
+	self.loading = true
+	local pending = {autoplay = autoplay, generation = self.rebuild_generation, done = false}
+	self.pending_load = pending
 	self.song_select:exit()
 	self.api.play:start({autoplay = autoplay}, function(ok, err)
+		if pending.done then return end
+		pending.done = true
+		if self.pending_load == pending then self.pending_load = nil end
 		self.loading = false
-		overlay:fadeFromBlack()
+		-- Finish against the current overlay: a rebuild may have replaced it.
+		self.transition_overlay:fadeFromBlack()
 		if ok then
 			self.autoplay = autoplay
 			self:setScreen(self.gameplay)
 		elseif err then
-			self.song_select:enter()
-			self.song_select:showError(err)
+			self.api.notifications:post("error", "chart_load_failed", "Could not load chart", err)
+			-- A rebuild already restored the screen it was on; only a screen
+			-- that stayed put needs its entrance replayed here.
+			if pending.generation == self.rebuild_generation then
+				self.song_select:enter()
+			end
 		end
 	end)
 end
@@ -89,9 +100,20 @@ function UserInterface:openScore(index)
 		if ok then
 			self:showResult(false)
 		elseif err then
-			self.song_select:showError(err)
+			self.api.notifications:post("error", "score_load_failed", "Could not load score", err)
 		end
 	end)
+end
+
+-- Modals do not follow navigation: whichever screen comes next starts clean.
+---@param screen gui.Screen
+---@param keep_previous_visible boolean?
+---@return boolean changed
+function UserInterface:setScreen(screen, keep_previous_visible)
+	if self.transition_overlay then
+		self.transition_overlay:hideModal()
+	end
+	return RizuUserInterface.setScreen(self, screen, keep_previous_visible)
 end
 
 ---@param from_play boolean The play that just ended, rather than a score from the list.
@@ -156,9 +178,10 @@ function UserInterface:rebuild(width, height)
 	self.gameplay = Gameplay(self)
 	self.result = Result(self)
 	self.result.from_play = from_play or false
-	-- A rebuild drops any transition in flight.
-	self.loading = false
-	self.transition_overlay = TransitionOverlay()
+	-- Pending loads are owned by the UI and survive the rebuild; their
+	-- callbacks finish against the new screens and overlay.
+	self.rebuild_generation = self.rebuild_generation + 1
+	self.transition_overlay = TransitionOverlay(self.api, self.config, self)
 	self.screen_manager:registerAll({self.main_screen, self.song_select, self.gameplay, self.result})
 	self.screen_manager:setOverlay(self.transition_overlay)
 	self.screen_manager:resize(width, height, ui_scale)

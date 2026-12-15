@@ -20,7 +20,11 @@ local function setup()
 	local FakeFilesystem = require("fs.FakeFilesystem")
 	ui.config = PackageConfig(FakeFilesystem(), "config.json")
 	function ui:getBeat() return self.api.media:getBeat() end
-	function ui:setScreen(screen, keep) return manager:setScreen(screen, keep) end
+	-- As the real UserInterface does: navigation closes any modal.
+	function ui:setScreen(screen, keep)
+		if ui.transition_overlay then ui.transition_overlay:hideModal() end
+		return manager:setScreen(screen, keep)
+	end
 	function ui:loadSelectedChart() end
 	function ui:openScore() end
 	local main = MainScreen(ui)
@@ -28,7 +32,7 @@ local function setup()
 	ui.main_screen, ui.song_select = main, select
 	manager:registerAll({main, select})
 	local TransitionOverlay = require("osu_ui_reborn.screens.TransitionOverlay")
-	ui.transition_overlay = TransitionOverlay()
+	ui.transition_overlay = TransitionOverlay(ui.api, ui.config)
 	manager:setOverlay(ui.transition_overlay)
 	manager:resize(1600, 900, 900 / 768)
 	return manager, ui, main, select
@@ -378,11 +382,12 @@ function test.load_selected_chart_error_reenters_select(t)
 	step(manager, 0.5)
 	finish_load(false, "no chart")
 	step(manager, 0.1)
-	-- Select re-enters (slides back in) and shows why the load failed.
+	-- Select re-enters (slides back in) and the failure is posted as a notification.
 	t:eq(manager.input_screen, select, "back on select after the failure")
 	t:assert(select.root.opacity < 1, "select fading back in")
 	t:assert(select.top.offset_y < 0, "top bar sliding back in from above")
-	t:assert(select.error_label.text ~= "", "the failure is shown")
+	t:assert(ui.transition_overlay.notification_toast.text:find("no chart", 1, true),
+		"the failure is shown: " .. ui.transition_overlay.notification_toast.text)
 	step(manager, 1)
 	t:eq(ui.transition_overlay.phase, "idle")
 end
@@ -390,30 +395,148 @@ end
 ---@param t testing.T
 function test.ctrl_o_toggles_settings(t)
 	local manager, ui, main, select = setup()
+	local panel = ui.transition_overlay.settings_panel
 	---@type gui.ModifierKeys
 	local ctrl = {control = true, shift = false, alt = false, super = false}
 	local ctrl_o = {name = "keypressed", "o"}
 
+	-- One shared panel, toggled by the overlay owner through the manager.
 	manager:setScreen(main)
 	step(manager, 0.5)
-	t:eq(main.settings_overlay.open, false)
-	main:receive(ctrl_o, ctrl)
-	t:eq(main.settings_overlay.open, true, "Ctrl+O opens the panel in the main menu")
-	main:receive(ctrl_o, ctrl)
-	t:eq(main.settings_overlay.open, false, "Ctrl+O again closes it")
+	t:eq(panel.open, false)
+	manager:receive(ctrl_o, ctrl)
+	t:eq(panel.open, true, "Ctrl+O opens the panel in the main menu")
+	t:eq(ui.transition_overlay.active_modal, panel, "the overlay owns the panel")
+	manager:receive(ctrl_o, ctrl)
+	t:eq(panel.open, false, "Ctrl+O again closes it")
 
-	main:receive(ctrl_o, ctrl)
-	t:eq(main.settings_overlay.open, true)
+	manager:receive(ctrl_o, ctrl)
+	t:eq(panel.open, true)
 	main:openSongSelect()
-	t:eq(main.settings_overlay.open, false, "opening song select hides the main menu panel")
 	step(manager, 1)
 	t:eq(manager.input_screen, select)
+	t:eq(panel.open, false, "navigation closes the panel")
 
-	t:eq(select.settings_overlay.open, false)
-	select:receive(ctrl_o, ctrl)
-	t:eq(select.settings_overlay.open, true, "Ctrl+O opens the panel in song select")
-	select:receive(ctrl_o, ctrl)
-	t:eq(select.settings_overlay.open, false, "Ctrl+O again closes it")
+	manager:receive(ctrl_o, ctrl)
+	t:eq(panel.open, true, "Ctrl+O opens the panel in song select")
+	manager:receive(ctrl_o, ctrl)
+	t:eq(panel.open, false, "Ctrl+O again closes it")
+end
+
+---@param t testing.T
+function test.modal_blocks_screen_below(t)
+	local ui, manager = setupUi()
+	local select = ui.song_select
+	local panel = ui.transition_overlay.settings_panel
+	manager:setScreen(select)
+	step(manager, 1)
+
+	local starts = 0
+	ui.api.play.start = function(_, _, f)
+		starts = starts + 1
+		f(false, "blocked")
+	end
+	---@type gui.ModifierKeys
+	local ctrl = {control = true, shift = false, alt = false, super = false}
+	---@type gui.ModifierKeys
+	local none = {control = false, shift = false, alt = false, super = false}
+	local function send(event, mods)
+		ui:receive(event, mods)
+		ui:update(1 / 60)
+	end
+
+	send({name = "keypressed", "o"}, ctrl)
+	t:eq(panel.open, true, "Ctrl+O through the queue opens the shared panel")
+	step(manager, 0.6)
+
+	send({name = "textinput", "vsync"}, none)
+	t:eq(panel.search, "vsync", "typed into the panel search")
+	t:eq(select.search, "", "chart search untouched")
+
+	send({name = "keypressed", "return"}, none)
+	t:eq(starts, 0, "Enter behind the panel does not start play")
+
+	local scroll = select.chart_tree.scroll_current
+	send({name = "keypressed", "down"}, none)
+	t:eq(select.chart_tree.scroll_current, scroll, "list does not scroll behind the panel")
+
+	send({name = "keypressed", "escape"}, none)
+	t:eq(panel.search, "", "first Escape clears the panel search")
+	t:eq(panel.open, true, "panel still open")
+	t:eq(manager.input_screen, select, "still on select")
+
+	send({name = "keypressed", "escape"}, none)
+	t:eq(panel.open, false, "second Escape closes the panel")
+	t:eq(manager.input_screen, select, "closing the panel does not navigate back")
+
+	send({name = "keypressed", "escape"}, none)
+	t:eq(ui.transition_overlay.phase, "out", "Escape now leaves select")
+end
+
+---@param t testing.T
+function test.mods_modal_syncs_line_and_preview(t)
+	local manager, ui, main, select = setup()
+	manager:setScreen(select)
+	step(manager, 0.5)
+	local overlay = ui.transition_overlay
+	local mods = overlay.mods_panel
+	t:assert(mods ~= nil, "mods panel exists")
+
+	overlay:showMods()
+	t:eq(mods.open, true)
+	t:eq(overlay.active_modal, mods)
+
+	t:eq(ui.api.play:getToggle("constant_scroll"), false)
+	mods.checkboxes["constant_scroll"]:onMouseClick({button = 1})
+	t:eq(ui.api.play:getToggle("constant_scroll"), true, "checkbox writes through to api.play")
+
+	local slider = mods.rate_slider
+	local _, _, _, step_value = ui.api.play:getRateValue()
+	slider:setValue(slider.element.value + step_value)
+	t:aeq(ui.api.play:getRate(), 1.05, 0.001)
+
+	overlay:hideModal()
+	t:eq(mods.open, false)
+	t:assert(select.mods_line.text:sub(1, 4) == "1.05", "mods line shows the new rate: " .. select.mods_line.text)
+end
+
+---@param t testing.T
+function test.loading_survives_rebuild(t)
+	local ui, manager = setupUi()
+	local select = ui.song_select
+	manager:setScreen(select)
+	step(manager, 1)
+
+	local starts = 0
+	local finish_load ---@type fun(ok: boolean, err: string?)?
+	ui.api.play.start = function(_, _, f)
+		starts = starts + 1
+		finish_load = f
+	end
+	local posted_kind ---@type string?
+	local real_post = ui.api.notifications.post
+	ui.api.notifications.post = function(_, kind) posted_kind = kind end
+
+	ui:loadSelectedChart(false)
+	step(manager, 0.3)
+	t:eq(ui.loading, true)
+
+	ui:rebuild(1600, 900)
+	local manager2 = ui.screen_manager
+	t:eq(ui.loading, true, "load still pending across the rebuild")
+
+	ui:loadSelectedChart(false)
+	t:eq(starts, 1, "a second load cannot start during the first")
+
+	finish_load(false, "no chart")
+	t:eq(ui.loading, false)
+	t:eq(posted_kind, "error", "failure posted as a notification")
+	t:eq(manager2.input_screen, ui.song_select, "still on select after the failure")
+
+	step(manager2, 0.5)
+	t:eq(ui.transition_overlay.phase, "idle", "current overlay finished the fade")
+
+	ui.api.notifications.post = real_post
 end
 
 return test

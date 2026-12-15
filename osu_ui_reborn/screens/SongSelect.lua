@@ -22,7 +22,6 @@ local SelectBackground = require("osu_ui_reborn.views.SelectBackground")
 local ScrollBar = require("osu_ui_reborn.views.ScrollBar")
 local SearchBar = require("osu_ui_reborn.views.SearchBar")
 local SelectLogo = require("osu_ui_reborn.views.SelectLogo")
-local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
 local Spectrum = require("osu_ui_reborn.views.Spectrum")
 local SpriteButton = require("osu_ui_reborn.views.SpriteButton")
 local TabButton = require("osu_ui_reborn.views.TabButton")
@@ -110,12 +109,8 @@ local SCORE_SOURCES = {
 ---@field collection_combo osu_ui_reborn.views.ComboBox
 ---@field tabs osu_ui_reborn.views.TabButton[]
 ---@field in_return_area boolean
----@field error_box osu_ui_reborn.views.Rectangle
----@field error_label osu_ui_reborn.views.Label
----@field error_time number
 ---@field unsubscribers (fun())[]
 ---@field logo osu_ui_reborn.views.SelectLogo
----@field settings_overlay osu_ui_reborn.views.SettingsOverlay
 local SongSelect = Screen + {}
 
 ---@param ui osu_ui_reborn.UserInterface
@@ -149,12 +144,6 @@ function SongSelect:new(ui)
 	logo:add(Spectrum(api.media, logo_width * 0.47)):setAlignment(0.5, 0.5)
 	self.logo = logo
 
-	self.error_box = self.root:add(Rectangle({0, 0, 0, 0.8}))
-	self.error_box:setAlignment(0.5, 0.5):setPivot(0.5, 0.5):setOpacity(0)
-	self.error_label = self.error_box:add(Label(Resources.getFont(24), "", {1, 0.6, 0.55, 1}, "center"))
-	self.error_label:anchorFill(24, 12, 24, 12)
-	self.error_time = -math.huge
-
 	-- Additive white, as osu!stable's whiteOverlay; the renderer resets the blend mode per view.
 	self.flash = self.root:add(View())
 	self.flash:anchorFill(0, 0, 0, 0):setOpacity(0)
@@ -164,18 +153,6 @@ function SongSelect:new(ui)
 		Resources.sprites.pixel:draw(0, 0, 0, self.flash.width, self.flash.height)
 		love.graphics.setBlendMode("alpha")
 	end)
-
-	self.settings_overlay = self.root:add(SettingsOverlay(api, ui.config))
-end
-
----Shows why a Chart or a score could not be loaded, for a few seconds.
----@param err string
-function SongSelect:showError(err)
-	local text = err:match("[^\n]+") or err
-	local font = self.error_label.font
-	self.error_label:setText(text)
-	self.error_box:setSize(font:getWidth(text) + 48, font:getHeight() + 24)
-	self.error_time = love.timer.getTime()
 end
 
 ---@private
@@ -211,13 +188,14 @@ function SongSelect:createBottom()
 	bottom:add(SpriteButton(Resources.sprites["selection-mode"], Resources.sprites["selection-mode-over"])):setAlignment(0, 1)
 		:addPosition(224, 0)
 	bottom:add(Image(mode_icon)):setAlignment(0, 1):addPosition(224 + 46 - mode_width / 2, -(56 - mode_height / 2))
-	bottom:add(SpriteButton(Resources.sprites["selection-mods"], Resources.sprites["selection-mods-over"])):setAlignment(0, 1)
-		:addPosition(316, 0)
+	bottom:add(SpriteButton(Resources.sprites["selection-mods"], Resources.sprites["selection-mods-over"], function()
+		self.ui.transition_overlay:showMods()
+	end)):setAlignment(0, 1):addPosition(316, 0)
 	bottom:add(SpriteButton(Resources.sprites["selection-random"], Resources.sprites["selection-random-over"], function()
 		self:random()
 	end)):setAlignment(0, 1):addPosition(393, 0)
 	bottom:add(SpriteButton(Resources.sprites["selection-options"], Resources.sprites["selection-options-over"], function()
-		self.settings_overlay:show()
+		self.ui.transition_overlay:showSettings()
 	end)):setAlignment(0, 1):addPosition(470, 0)
 
 	-- Its bottom is 4 below the screen's, as in the legacy osu_ui.
@@ -499,14 +477,9 @@ end
 ---@param event {name: string, [integer]: any}
 ---@param modifiers gui.ModifierKeys?
 function SongSelect:receive(event, modifiers)
-	-- Ctrl+O toggles the options panel, open or closed.
-	if event.name == "keypressed" and event[1] == "o" and not event[3]
-		and modifiers and modifiers.control then
-		self.settings_overlay:toggle()
-		return true
-	end
-	-- The open settings panel takes the keyboard through the views.
-	if self.settings_overlay.open then return end
+	-- A modal in the overlay owns the keyboard while it is open. Stay out of
+	-- the way (without consuming the event, so it still dispatches to the modal).
+	if self.ui.transition_overlay and self.ui.transition_overlay.active_modal then return end
 	if event.name == "textinput" then
 		if modifiers and (modifiers.control or modifiers.alt) then return end
 		self:setSearch(self.search .. event[1])
@@ -551,7 +524,13 @@ function SongSelect:update(dt)
 
 	self.flash_age = self.flash_age + dt
 	self.flash:setOpacity(math.max(0, 1 - self.flash_age / FLASH_TIME) * FLASH_ALPHA)
-	self.error_box:setOpacity(math.min(1, math.max(0, 4 - (love.timer.getTime() - self.error_time))))
+
+	-- While a modal covers this screen, neither the return-area focus nor the
+	-- right-button scrub may act on the list behind it.
+	if self.ui.transition_overlay and self.ui.transition_overlay.active_modal then
+		self.in_return_area = false
+		return
+	end
 
 	local mouse_x, mouse_y = love.mouse.getPosition()
 	local local_x, local_y = self.root.world_transform:inverseTransformPoint(mouse_x, mouse_y)

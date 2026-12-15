@@ -5,7 +5,6 @@ local Copyright = require("osu_ui_reborn.views.Copyright")
 local CoverImage = require("osu_ui_reborn.views.CoverImage")
 local Logo = require("osu_ui_reborn.views.Logo")
 local MenuBars = require("osu_ui_reborn.views.MenuBars")
-local SettingsOverlay = require("osu_ui_reborn.views.SettingsOverlay")
 local Spectrum = require("osu_ui_reborn.views.Spectrum")
 local Resources = require("osu_ui_reborn.Resources")
 
@@ -15,7 +14,6 @@ local Resources = require("osu_ui_reborn.Resources")
 ---@field logo osu_ui_reborn.views.Logo
 ---@field buttons osu_ui_reborn.views.ButtonContainer
 ---@field menu "closed"|"first"|"second"
----@field settings_overlay osu_ui_reborn.views.SettingsOverlay
 local MainScreen = Screen + {}
 
 ---@param ui osu_ui_reborn.UserInterface
@@ -31,7 +29,7 @@ function MainScreen:new(ui)
 		freeplay = function() self:openSongSelect() end,
 		multiplayer = function() end,
 		edit = function() end,
-		options = function() self.settings_overlay:show() end,
+		options = function() self.ui.transition_overlay:showSettings() end,
 		exit = function() love.event.quit() end,
 		menu_changed = function(menu) self.menu = menu end,
 	}))
@@ -49,8 +47,6 @@ function MainScreen:new(ui)
 
 	-- Stable places this at (2, 2) in its 480-high coordinate space.
 	self.root:add(Copyright()):setAlignment(0, 1):addPosition(3.2, -3.2)
-	-- Last so the settings panel draws and receives input above the main menu.
-	self.settings_overlay = self.root:add(SettingsOverlay(self.ui.api, self.ui.config))
 end
 
 function MainScreen:advanceMenu()
@@ -67,25 +63,12 @@ function MainScreen:advanceMenu()
 end
 
 function MainScreen:openSongSelect()
-	-- The panel does not follow to song select.
-	self.settings_overlay:hide()
-	-- osu!stable just fades to black and back for this trip.
+	-- osu!stable just fades to black and back for this trip. (setScreen closes any modal.)
 	local ui = self.ui
 	ui.transition_overlay:fadeToBlack(function()
 		ui:setScreen(ui.song_select)
 		ui.transition_overlay:fadeFromBlack()
 	end)
-end
-
----@param event {name: string, [integer]: any}
----@param modifiers gui.ModifierKeys?
----@return boolean? handled
-function MainScreen:receive(event, modifiers)
-	if event.name == "keypressed" and event[1] == "o" and not event[3]
-		and modifiers and modifiers.control then
-		self.settings_overlay:toggle()
-		return true
-	end
 end
 
 function MainScreen:enter()

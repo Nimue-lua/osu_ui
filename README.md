@@ -30,7 +30,8 @@ This initial package contains:
 
 It talks to the game only through `ui.api` (see `rizu/api/`).
 
-Song select is not finished: the Mode and Mods buttons do nothing yet. The ranking screen
+Song select is not finished: the Mode button does nothing yet (the Mods button opens a small
+panel with the play toggles and rate). The ranking screen
 plays osu!stable's entrance in (judge cascade, scrambling score, grade pop and flash) on
 every entry, keeps the ranking dialog's background sprites on its scrollable second page
 (wheel or drag; the dialog's info is not there yet) and has no mod icons.
@@ -46,7 +47,7 @@ Run everything from the package root (Linux; uses the host's bundled LÖVE AppIm
 ```
 
 This runs the host's `./test-love` filtered to this package: 20 headless tests in 4 files (`Grade`, `ChartTreeProjection`,
-`SettingsSearch`, `SettingsSections`) and 19 LÖVE tests in 4 files (`Font`, `Spectrum`, `Result`, `Transitions`). The host
+`SettingsSearch`, `SettingsSections`) and 22 LÖVE tests in 4 files (`Font`, `Spectrum`, `Result`, `Transitions`). The host
 runners blacklist `userdata`, so the script stages copies of the test files in a temporary `osu_reborn_stage/` directory at
 the Rizu root and symlinks the package there so `osu_ui_reborn.*` requires resolve; both are removed when the run finishes.
 Memory is capped at 2 GB, and the script exits non-zero if either suite reports failures or runs zero tests. Other installed

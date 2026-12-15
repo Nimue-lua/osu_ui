@@ -28,7 +28,7 @@ local function setup()
 	ui.main_screen, ui.song_select = main, select
 	manager:registerAll({main, select})
 	local TransitionOverlay = require("osu_ui_reborn.screens.TransitionOverlay")
-	ui.transition_overlay = TransitionOverlay()
+	ui.transition_overlay = TransitionOverlay(ui.api, ui.config)
 	manager:setOverlay(ui.transition_overlay)
 	manager:resize(1600, 900, 900 / 768)
 	return manager, ui, main, select
