@@ -28,7 +28,7 @@ SettingsTab.SIZE = SIZE
 function SettingsTab:new(icon, on_click)
 	View.new(self)
 	self.icon = icon
-	self.font = Resources.getFont(24)
+	self.font = Resources.getIconFont(24)
 	self.on_click = on_click
 	self.active = false
 	self.icon_alpha = IDLE_ALPHA

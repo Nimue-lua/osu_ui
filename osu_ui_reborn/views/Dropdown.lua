@@ -93,8 +93,8 @@ local Dropdown = View + {}
 function Dropdown:new(font, border_color, hover_color, on_select)
 	View.new(self)
 	self.font = font
-	self.arrow_font = Resources.getFont(18)
-	self.item_arrow_font = Resources.getFont(15)
+	self.arrow_font = Resources.getIconFont(18)
+	self.item_arrow_font = Resources.getIconFont(15)
 	self.border_color = border_color
 	self.hover_color = hover_color
 	self.on_select = on_select

@@ -7,6 +7,7 @@ local Font = require("osu_ui_reborn.Font")
 ---@field sprites {[string]: gui.AtlasImage}
 ---@field images {[string]: love.Image}
 ---@field fonts {[string]: osu_ui_reborn.Font}
+---@field icon_fonts {[string]: osu_ui_reborn.Font}
 ---@field ui_scale number
 local Resources = {}
 
@@ -14,6 +15,7 @@ Resources.atlases = {}
 Resources.sprites = {}
 Resources.images = {}
 Resources.fonts = {}
+Resources.icon_fonts = {}
 Resources.ui_scale = 1
 Resources.loaded = false
 Resources.mount_path = ""
@@ -65,6 +67,10 @@ local function releaseFonts()
 		font:release()
 	end
 	Resources.fonts = {}
+	for _, font in pairs(Resources.icon_fonts) do
+		font:release()
+	end
+	Resources.icon_fonts = {}
 end
 
 ---@param ui_scale number
@@ -86,6 +92,18 @@ local FONT_FILES = {
 	bold = {"Aller_Bd.ttf", "NotoSansJP-Bold.ttf"},
 }
 
+---@return Path
+local function fontsPath()
+	-- `..` is right-associative: without the parentheses the two names join as plain strings.
+	return (Path(Resources.mount_path) .. "resources") .. "fonts"
+end
+
+---@param size integer Logical font size
+---@return integer pixels
+local function fontPixels(size)
+	return math.max(1, math.floor(size * Resources.ui_scale + 0.5))
+end
+
 ---Rasterised at the size it has on screen: `size` times the UI scale, in whole pixels.
 ---@param size integer Logical font size
 ---@param weight osu_ui_reborn.FontWeight?
@@ -96,17 +114,29 @@ function Resources.getFont(size, weight)
 	local font = Resources.fonts[key]
 	if not font then
 		local files = assert(FONT_FILES[weight], "unknown font weight")
-		-- `..` is right-associative: without the parentheses the two names join as plain strings.
-		local fonts_path = (Path(Resources.mount_path) .. "resources") .. "fonts"
-		local pixels = math.max(1, math.floor(size * Resources.ui_scale + 0.5))
+		local fonts_path = fontsPath()
+		local pixels = fontPixels(size)
 		local main = love.graphics.newFont(tostring(fonts_path .. files[1]), pixels, "normal", 1)
-		-- Aller has no CJK glyphs; FontAwesome provides the icons in its private use area.
-		main:setFallbacks(
-			love.graphics.newFont(tostring(fonts_path .. files[2]), pixels, "normal", 1),
-			love.graphics.newFont(tostring(fonts_path .. "FontAwesome.ttf"), pixels, "normal", 1)
-		)
+		-- Aller has no CJK glyphs. FontAwesome is not a fallback here: with it in the chain,
+		-- shaping corrupted chart text (U+FFFD among it) crashes LÖVE. Icons use getIconFont.
+		main:setFallbacks(love.graphics.newFont(tostring(fonts_path .. files[2]), pixels, "normal", 1))
 		font = Font(main, Resources.ui_scale)
 		Resources.fonts[key] = font
+	end
+	return font
+end
+
+---FontAwesome alone, for the private-use icon glyphs. Kept out of the text fallback
+---chain above, whose shaping crashes on some chart metadata when it is part of the chain.
+---@param size integer Logical font size
+---@return osu_ui_reborn.Font
+function Resources.getIconFont(size)
+	local key = tostring(size)
+	local font = Resources.icon_fonts[key]
+	if not font then
+		local main = love.graphics.newFont(tostring(fontsPath() .. "FontAwesome.ttf"), fontPixels(size), "normal", 1)
+		font = Font(main, Resources.ui_scale)
+		Resources.icon_fonts[key] = font
 	end
 	return font
 end

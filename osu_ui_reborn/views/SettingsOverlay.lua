@@ -66,7 +66,7 @@ local ELEMENT_VIEWS = {
 ---@field reveal gui.anim.TweenValue
 ---@field open boolean
 ---@field search string
----@field search_line table LÖVE coloured text: icon, then the search or the hint.
+---@field search_icon_font osu_ui_reborn.Font
 ---@field search_font osu_ui_reborn.Font
 ---@field scroll gui.ScrollView
 ---@field header_background osu_ui_reborn.views.Rectangle
@@ -140,12 +140,22 @@ function SettingsOverlay:new(api, config)
 	self.header_background:add(MouseBlocker()):anchorFill(0, 0, 0, 0)
 
 	self.search_font = Resources.getFont(25)
-	self.search_line = {SEARCH_ICON_COLOR, "\u{f002} ", SEARCH_HINT_COLOR, SEARCH_HINT}
+	self.search_icon_font = Resources.getIconFont(25)
 	self.search_view = self.inner:add(View())
 	self.search_view:anchorFixed(TABS_WIDTH, 0, PANEL_WIDTH, self.search_font:getHeight())
 	self.search_view:setDraw(function(view)
-		Painter.setColorRgb(1, 1, 1)
-		self.search_font:printf(self.search_line, 0, 0, view.width, "center")
+		-- Icon and query are in different fonts now; keep the pair centred as one line.
+		local searching = self.search ~= ""
+		local text = searching and self.search or SEARCH_HINT
+		local icon = "\u{f002}"
+		local icon_width = self.search_icon_font:getWidth(icon)
+		local gap = self.search_font:getWidth(" ")
+		local width = icon_width + gap + self.search_font:getWidth(text)
+		local x = (view.width - width) / 2
+		Painter.setColorTable(SEARCH_ICON_COLOR)
+		self.search_icon_font:print(icon, x, 0)
+		Painter.setColorTable(searching and SEARCH_TEXT_COLOR or SEARCH_HINT_COLOR)
+		self.search_font:print(text, x + icon_width + gap, 0)
 	end)
 
 	self.tab_column = self.inner:add(View())
@@ -248,13 +258,6 @@ function SettingsOverlay:applySearch()
 		visible, any = SettingsSearch.filter(self.sections, self.search)
 	end
 	self.visible = visible
-	if self.search == "" then
-		self.search_line[3] = SEARCH_HINT_COLOR
-		self.search_line[4] = SEARCH_HINT
-	else
-		self.search_line[3] = SEARCH_TEXT_COLOR
-		self.search_line[4] = self.search
-	end
 	self:layout()
 end
 
