@@ -4,6 +4,7 @@ local LoveFilesystem = require("fs.LoveFilesystem")
 local Path = require("Path")
 
 local PackageConfig = require("osu_ui_reborn.Config")
+local Localization = require("osu_ui_reborn.Localization")
 
 local MainScreen = require("osu_ui_reborn.screens.MainScreen")
 local SongSelect = require("osu_ui_reborn.screens.SongSelect")
@@ -27,6 +28,7 @@ local TARGET_HEIGHT = 768
 ---@field result_from_play boolean
 ---@field autoplay boolean The play in progress was started with autoplay.
 ---@field config osu_ui_reborn.Config
+---@field localization osu_ui_reborn.Localization
 ---@field transition_overlay osu_ui_reborn.screens.TransitionOverlay
 ---@field loading boolean A Chart or a score is being loaded.
 ---@field pending_load {autoplay: boolean, generation: number, done: boolean}? The Chart load in flight; owned here so it survives rebuilds.
@@ -34,6 +36,8 @@ local TARGET_HEIGHT = 768
 ---@field rebuilding boolean The screens are being replaced: leaving them is not leaving the play.
 ---@field private skin_dirty boolean The UI skin changed; reload its sprites on the next update.
 ---@field private unsubscribe_skin fun()?
+---@field private language_dirty boolean The language changed; rebuild the screens on the next update.
+---@field private unsubscribe_language fun()?
 ---@field private prev_w number
 ---@field private prev_h number
 local UserInterface = RizuUserInterface + {}
@@ -52,6 +56,7 @@ function UserInterface:new(game, mount_path)
 	self.rebuild_generation = 0
 	self.rebuilding = false
 	self.skin_dirty = false
+	self.language_dirty = false
 end
 
 ---Beat of the previewed Chart's music, used to pulse the logo.
@@ -242,10 +247,16 @@ end
 function UserInterface:load()
 	self.config:load()
 	Resources.load(self.mount_path, self.config:getString(PackageConfig.keys.ui_skin))
+	self.localization = Localization(self.config:getString(PackageConfig.keys.language))
 	-- Applying a skin touches every sprite the views captured, so it cannot
 	-- happen inside the settings click that set it: flag it for the next update.
 	self.unsubscribe_skin = self.config:subscribeString(PackageConfig.keys.ui_skin, function()
 		self.skin_dirty = true
+	end)
+	-- The views captured their strings at construction, so a language change
+	-- rebuilds the screens like a skin change does.
+	self.unsubscribe_language = self.config:subscribeString(PackageConfig.keys.language, function()
+		self.language_dirty = true
 	end)
 
 	local width, height = love.graphics.getDimensions()
@@ -257,10 +268,17 @@ end
 ---@param dt number
 function UserInterface:update(dt)
 	local width, height = love.graphics.getDimensions()
-	if self.skin_dirty then
+	if self.skin_dirty or self.language_dirty then
+		local skin_changed, language_changed = self.skin_dirty, self.language_dirty
 		self.skin_dirty = false
-		Resources.unload()
-		Resources.load(self.mount_path, self.config:getString(PackageConfig.keys.ui_skin))
+		self.language_dirty = false
+		if language_changed then
+			self.localization = Localization(self.config:getString(PackageConfig.keys.language))
+		end
+		if skin_changed then
+			Resources.unload()
+			Resources.load(self.mount_path, self.config:getString(PackageConfig.keys.ui_skin))
+		end
 		self.prev_w = width
 		self.prev_h = height
 		self:rebuild(width, height)
@@ -281,6 +299,10 @@ function UserInterface:unload()
 	if self.unsubscribe_skin then
 		self.unsubscribe_skin()
 		self.unsubscribe_skin = nil
+	end
+	if self.unsubscribe_language then
+		self.unsubscribe_language()
+		self.unsubscribe_language = nil
 	end
 	self.config:save()
 	RizuUserInterface.unload(self)

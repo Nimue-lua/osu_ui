@@ -46,8 +46,10 @@ This initial package contains:
   under its description header;
 - the legacy key binding modal, ported to `api.input`: the selected chart's columns as a key diagram;
   press a key to bind the highlighted column (focus advances), click a cell to focus it, right-click
-  a key to clear it, Escape or the long Back button goes back. Modal texts come from the legacy
-  localization files in `resources/localization/` (only English is loaded for now);
+  a key to clear it, Escape or the long Back button goes back. Texts come from the legacy
+  localization files in `resources/localization/`, taken from the old `osu_ui` plugin: Graphics →
+  Language picks English or Español from its `list.lua`, keys a translation lacks fall back to
+  English, and switching rebuilds the screens;
 - osu!stable's volume dials (master, effect and music) in the bottom-right corner, over every screen.
   They appear only after Alt+wheel (changes the active volume by 5%, or 1 dB steps when the volume
   scale is logarithmic) or a volume change in the settings, and hide again after a second. While they
@@ -81,8 +83,8 @@ Run everything from the package root (Linux; uses the host's bundled LÖVE AppIm
 ./test
 ```
 
-This runs the host's `./test-love` filtered to this package: 27 headless tests in 6 files (`Grade`, `ChartTreeProjection`,
-`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 39 LÖVE tests in 7 files (`Font`, `Spectrum`, `ScoreList`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
+This runs the host's `./test-love` filtered to this package: 31 headless tests in 7 files (`Grade`, `ChartTreeProjection`,
+`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`, `Localization`) and 39 LÖVE tests in 7 files (`Font`, `Spectrum`, `ScoreList`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
 runners blacklist `userdata`, so the script stages copies of the test files in a temporary `osu_reborn_stage/` directory at
 the Rizu root and symlinks the package there so `osu_ui_reborn.*` requires resolve; both are removed when the run finishes.
 Memory is capped at 2 GB, and the script exits non-zero if either suite reports failures or runs zero tests. Other installed

@@ -2,7 +2,22 @@ local FakeGameApi = require("rizu.api.fake.FakeGameApi")
 local FakeFilesystem = require("fs.FakeFilesystem")
 local Settings = require("rizu.config.Settings")
 local PackageConfig = require("osu_ui_reborn.Config")
+local Resources = require("osu_ui_reborn.Resources")
 local SettingsSections = require("osu_ui_reborn.SettingsSections")
+
+-- The sections' labels come from the localization files, which the FakeLove
+-- stub cannot read: serve the package's real files from the working tree.
+Resources.mount_path = "userdata/pkg/osu_ui_reborn"
+love.filesystem.read = function(path)
+	local file = io.open(path, "r")
+	if not file then return nil, "file not found" end
+	local content = file:read("*a")
+	file:close()
+	return content
+end
+love.filesystem.load = function(path)
+	return loadfile(path)
+end
 
 local test = {}
 
@@ -56,7 +71,7 @@ function test.ui_skin_dropdown_is_bound(t)
 	local sections = SettingsSections.build(api, config)
 	local keys = PackageConfig.keys
 
-	local dropdown = assert(findElement(sections, "UI skin:"))
+	local dropdown = assert(findElement(sections, "UI Skin:"))
 	t:eq(dropdown.value, "")
 	t:eq(dropdown.options[1].label, "Default")
 	t:eq(dropdown.options[1].value, "")
@@ -119,7 +134,7 @@ function test.scroll_speed_converts_between_types(t)
 	local keys = Settings.keys.gameplay
 
 	local speed_type = assert(findElement(sections, "Scroll speed type:"))
-	local speed = assert(findElement(sections, "Scroll speed:"))
+	local speed = assert(findElement(sections, "Scroll Speed:"))
 	-- The default type is osu!, whose scale is not the stored canonical one.
 	t:eq(speed_type.value, "osu")
 	t:eq(speed.min, 1)
@@ -231,11 +246,34 @@ function test.no_unbound_settings_remain(t)
 	end
 	t:tdeq(section_names, {"General", "Graphics", "Gameplay", "Audio", "Input"})
 
-	for _, label in ipairs({"Email", "Sign In", "Select language:", "Auto update", "MSAA:", "Show FPS counter",
+	for _, label in ipairs({"Email", "Sign In", "Auto update", "MSAA:", "Show FPS counter",
 		"Resolution:", "Taiko SV", "Background dim:", "Current skin:", "Visual offset:", "Leaderboard:",
 		"Recalculate cache"}) do
 		t:eq(labels[label], nil, label)
 	end
+end
+
+function test.language_dropdown_is_bound(t)
+	local api = FakeGameApi()
+	local config = PackageConfig(FakeFilesystem(), "config.json")
+	local sections = SettingsSections.build(api, config)
+	local keys = PackageConfig.keys
+
+	local dropdown = assert(findElement(sections, "Select language:"))
+	t:eq(dropdown.value, "en.txt")
+	t:eq(dropdown.options[1].label, "English")
+	t:eq(dropdown.options[1].value, "en.txt")
+	t:eq(dropdown.options[2].label, "Español")
+	t:eq(dropdown.options[2].value, "es.txt")
+
+	dropdown.set("es.txt")
+	t:eq(config:getString(keys.language), "es.txt")
+	t:eq(dropdown.get(), "es.txt")
+
+	-- A language that is gone falls back to English on read.
+	config:setString(keys.language, "xx.txt")
+	t:eq(dropdown.get(), "en.txt")
+	t:assert(dropdown.refresh_options ~= nil, "options refresh on show")
 end
 
 return test

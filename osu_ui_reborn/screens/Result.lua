@@ -7,6 +7,7 @@ local Image = require("ui.views.Image")
 local ScoreSystemFormatter = require("ui.formatters.ScoreSystemFormatter")
 local Settings = require("rizu.config.Settings")
 
+local Localization = require("osu_ui_reborn.Localization")
 local BackButton = require("osu_ui_reborn.views.BackButton")
 local Grade = require("osu_ui_reborn.Grade")
 local HitGraph = require("osu_ui_reborn.views.HitGraph")
@@ -49,6 +50,7 @@ local JUDGE_VALUES = {
 ---@class osu_ui_reborn.screens.Result : gui.Screen
 ---@operator call: osu_ui_reborn.screens.Result
 ---@field ui osu_ui_reborn.UserInterface
+---@field localization osu_ui_reborn.Localization
 ---@field from_play boolean The last play is shown, not a score from the list.
 ---@field busy boolean A retry or replay is loading.
 ---@field content gui.View The scrolling page: the ranking above, the dialog sprites below.
@@ -65,6 +67,7 @@ local Result = Screen + {}
 function Result:new(ui)
 	Screen.new(self)
 	self.ui = ui
+	self.localization = ui.localization or Localization()
 	self.from_play = false
 	self.busy = false
 	self.time = 0
@@ -156,9 +159,9 @@ function Result:bindHeader()
 	self.chart_source:setText(chart and ("Beatmap by %s"):format(chart.creator or "") or "")
 
 	local score = not self.from_play and api.scores:getSelected()
-	local player = score and score.user_name or api.online:getUsername() or "Guest"
+	local player = score and score.user_name or api.online:getUsername() or self.localization:get("UserProfile_Guest")
 	local time = score and score.created_at or os.time()
-	self.play_info:setText(("Played by %s on %s."):format(player, os.date("%d/%m/%Y %H:%M:%S", time)))
+	self.play_info:setText(self.localization:get("RankingDialog_PlayedBy"):format(player, os.date("%d/%m/%Y %H:%M:%S.", time)))
 end
 
 ---@private

@@ -8,6 +8,7 @@ local CoverImage = require("osu_ui_reborn.views.CoverImage")
 local Label = require("osu_ui_reborn.views.Label")
 local Logo = require("osu_ui_reborn.views.Logo")
 local MenuBars = require("osu_ui_reborn.views.MenuBars")
+local Localization = require("osu_ui_reborn.Localization")
 local MusicControl = require("osu_ui_reborn.views.MusicControl")
 local PlayerInfo = require("osu_ui_reborn.views.PlayerInfo")
 local Spectrum = require("osu_ui_reborn.views.Spectrum")
@@ -31,6 +32,7 @@ local START_TIME = love.timer.getTime()
 ---@class osu_ui_reborn.screens.MainScreen : gui.Screen
 ---@operator call: osu_ui_reborn.screens.MainScreen
 ---@field ui osu_ui_reborn.UserInterface
+---@field localization osu_ui_reborn.Localization
 ---@field background osu_ui_reborn.views.CoverImage
 ---@field buttons_layer gui.View Fades and slides the tier buttons away while idle.
 ---@field buttons osu_ui_reborn.views.ButtonContainer
@@ -53,6 +55,7 @@ local MainScreen = Screen + {}
 function MainScreen:new(ui)
 	Screen.new(self)
 	self.ui = ui
+	self.localization = ui.localization or Localization()
 	local api = ui.api
 
 	self.background = self.root:add(CoverImage(Resources.images.background)):anchorFill(0, 0, 0, 0)
@@ -115,7 +118,7 @@ end
 
 ---@return string
 function MainScreen:getUsername()
-	return self.ui.api.online:getUsername() or "Guest"
+	return self.ui.api.online:getUsername() or self.localization:get("UserProfile_Guest")
 end
 
 -- Stable's UpdateGeneral, once a second: beatmap count, uptime and the clock,
@@ -138,8 +141,7 @@ function MainScreen:updateGeneral()
 			stamp = ("%d seconds"):format(seconds)
 		end
 		local time = os.date("%H:%M") --[[@as string]]
-		self.general:setText(("You have %d beatmaps available!\nRizu has been running for %s.\nIt is currently %s.")
-			:format(count, stamp, time))
+		self.general:setText(self.localization:get("Menu_GeneralInformation"):format(count, stamp, time))
 	else
 		self.general:setText(("You have %d beatmaps available!\nPlease sign in to enable online facilities.")
 			:format(count))

@@ -118,10 +118,10 @@ function TransitionOverlay:new(api, config, ui)
 	self.modal_dim = self.panel_root:add(Rectangle({0, 0, 0, 0.784})):anchorFill(0, 0, 0, 0)
 	self.modal_dim:setVisible(false)
 	if api then
-		local localization = Localization()
+		local localization = (ui and ui.localization) or Localization()
 		self.settings_panel = self.panel_root:add(SettingsOverlay(api, config, function()
 			self:showInputs()
-		end)):setVisible(false)
+		end, localization)):setVisible(false)
 		self.mods_panel = self.panel_root:add(ModsOverlay(api.play, localization)):setVisible(false)
 		self.inputs_panel = self.panel_root:add(InputsOverlay(api.input, localization)):setVisible(false)
 		self.settings_panel.on_close_requested = function() self:hideSettings() end

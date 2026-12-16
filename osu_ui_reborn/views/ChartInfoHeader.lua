@@ -1,6 +1,7 @@
 local View = require("gui.View")
 local Painter = require("gui.Painter")
 
+local Localization = require("osu_ui_reborn.Localization")
 local Resources = require("osu_ui_reborn.Resources")
 
 -- osu!stable reveals each line with a linear fade that starts after a delay:
@@ -22,10 +23,13 @@ local lg = love.graphics
 ---@field ranked boolean
 ---@field age number
 ---@field alphas number[]
+---@field localization osu_ui_reborn.Localization
 local ChartInfoHeader = View + {}
 
-function ChartInfoHeader:new()
+---@param localization osu_ui_reborn.Localization?
+function ChartInfoHeader:new(localization)
 	View.new(self)
+	self.localization = localization or Localization()
 	self.lines = {"", "", "", "", ""}
 	self.ranked = false
 	self.age = math.huge
@@ -48,12 +52,13 @@ function ChartInfoHeader:bind(cvf)
 	local name = cvf:getName()
 	local title = ("%s - %s%s"):format(cvf:getArtist(), cvf:getTitle(), name and (" [" .. name .. "]") or "")
 
+	local text = self.localization
 	local creator = chartview.creator
 	if not creator or creator == "" then creator = "Unknown" end
-	local source = ("Mapped by %s"):format(creator)
+	local source = text:get("SongSelection_BeatmapInfoCreator"):format(creator)
 	if chartview.format == "stepmania" then
 		local pack = (chartview.set_dir or "Not in a pack"):match("([^/]*)/*$")
-		source = ("Mapped by %s (From %s)"):format(creator, pack)
+		source = text:get("SongSelection_BeatmapInfoPack"):format(creator, pack)
 	end
 
 	local notes = chartview.notes_count or 0
@@ -64,9 +69,9 @@ function ChartInfoHeader:bind(cvf)
 	self.lines = {
 		title,
 		source,
-		("Length: %s BPM: %s Objects: %i"):format(cvf:getDuration(), cvf:getTempo().avg, objects),
-		("Notes: %i Long notes: %i"):format(notes, math.max(0, objects - notes)),
-		("Keys: %s HP:%g %s: %s"):format(cvf:getMode(), chartview.osu_hp or 8, calc, difficulty.value),
+		text:get("SongSelection_BeatmapInfo"):format(cvf:getDuration(), tonumber(cvf:getTempo().avg) or 0, objects),
+		text:get("SongSelection_NotesInfo"):format(notes, math.max(0, objects - notes)),
+		text:get("SongSelection_KeysInfo"):format(cvf:getMode(), chartview.osu_hp or 8, calc, difficulty.value),
 	}
 	self.ranked = cvf:isRanked()
 	self.age = 0

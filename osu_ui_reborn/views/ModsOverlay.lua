@@ -326,7 +326,7 @@ function ModsOverlay:new(play, localization)
 		self.checkboxes[name] = view
 		return view
 	end
-	toggle("constant_scroll", "Constant scroll speed", RIGHT_X, 0)
+	toggle("constant_scroll", localization:get("Options_Gameplay_ConstantScrollSpeed"), RIGHT_X, 0)
 	toggle("taps_only", "Taps only", RIGHT_X, ROW_HEIGHT)
 
 	local rate_value, rate_min, rate_max, rate_step = play:getRateValue()

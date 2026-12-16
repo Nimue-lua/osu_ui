@@ -5,6 +5,7 @@ local View = require("gui.View")
 local ChartviewFormatter = require("ui.formatters.ChartviewFormatter")
 local BgaPreview = require("ui.views.BgaPreview")
 
+local Localization = require("osu_ui_reborn.Localization")
 local BottomBar = require("osu_ui_reborn.views.BottomBar")
 local ChartPreview = require("osu_ui_reborn.views.ChartPreview")
 local ChartTreeList = require("osu_ui_reborn.views.ChartTreeList")
@@ -42,6 +43,7 @@ local SCROLL_TRACK_HEIGHT = 561
 ---@class osu_ui_reborn.screens.SongSelect : gui.Screen
 ---@operator call: osu_ui_reborn.screens.SongSelect
 ---@field ui osu_ui_reborn.UserInterface
+---@field localization osu_ui_reborn.Localization
 ---@field chartview_formatter ui.formatters.ChartviewFormatter
 ---@field chart_tree osu_ui_reborn.views.ChartTreeList
 ---@field score_list osu_ui_reborn.views.ScoreList
@@ -66,6 +68,7 @@ local SongSelect = Screen + {}
 function SongSelect:new(ui)
 	Screen.new(self)
 	self.ui = ui
+	self.localization = ui.localization or Localization()
 	local api = ui.api
 	self.chartview_formatter = ChartviewFormatter(api.charts:getSelectedChart(), api.settings)
 	self.flash_age = math.huge
@@ -103,7 +106,7 @@ function SongSelect:new(ui)
 			self.chart_tree:fadeOut()
 			api.charts:selectCollection(value)
 		end,
-	}))
+	}, self.localization))
 	self.top = self.top_bar
 	self.search = api.charts:getSearch()
 	self.top_bar:setSearchText(self.search)
@@ -153,7 +156,7 @@ end
 
 ---@return string
 function SongSelect:getUsername()
-	return self.ui.api.online:getUsername() or "Guest"
+	return self.ui.api.online:getUsername() or self.localization:get("UserProfile_Guest")
 end
 
 ---@private

@@ -15,6 +15,7 @@ local OptionDropdown = require("osu_ui_reborn.views.settings.OptionDropdown")
 local OptionSlider = require("osu_ui_reborn.views.settings.OptionSlider")
 local SettingsTab = require("osu_ui_reborn.views.settings.SettingsTab")
 local SettingsTooltip = require("osu_ui_reborn.views.settings.SettingsTooltip")
+local Localization = require("osu_ui_reborn.Localization")
 local Resources = require("osu_ui_reborn.Resources")
 local SettingsSearch = require("osu_ui_reborn.SettingsSearch")
 local SettingsSections = require("osu_ui_reborn.SettingsSections")
@@ -50,7 +51,6 @@ local HIGHLIGHT_FADE_SPEED = 5
 local SEARCH_ICON_COLOR = {1, 1, 1, 1}
 local SEARCH_TEXT_COLOR = {1, 1, 1, 1}
 local SEARCH_HINT_COLOR = {1, 1, 1, 0.7}
-local SEARCH_HINT = "Type to search!"
 
 local ELEMENT_VIEWS = {
 	checkbox = OptionCheckbox,
@@ -64,6 +64,7 @@ local ELEMENT_VIEWS = {
 ---@class osu_ui_reborn.views.SettingsOverlay : gui.View
 ---@operator call: osu_ui_reborn.views.SettingsOverlay
 ---@field api rizu.api.GameApi
+---@field localization osu_ui_reborn.Localization
 ---@field sections osu_ui_reborn.SettingsSections.Section[]
 ---@field reveal gui.anim.TweenValue
 ---@field open boolean
@@ -96,10 +97,12 @@ local SettingsOverlay = View + {}
 ---@param api rizu.api.GameApi
 ---@param config osu_ui_reborn.Config
 ---@param on_open_bindings fun()? Opens the gameplay key binding modal.
-function SettingsOverlay:new(api, config, on_open_bindings)
+---@param localization osu_ui_reborn.Localization?
+function SettingsOverlay:new(api, config, on_open_bindings, localization)
 	View.new(self)
 	self.api = api
-	self.sections = SettingsSections.build(api, config, on_open_bindings)
+	self.localization = localization or Localization()
+	self.sections = SettingsSections.build(api, config, on_open_bindings, self.localization)
 	self:anchorFixed(0, 0, WIDTH, 0):fillHeight(0, 0)
 	self:setOpacity(0)
 	self:setEnabled(false)
@@ -148,7 +151,7 @@ function SettingsOverlay:new(api, config, on_open_bindings)
 	self.search_view:setDraw(function(view)
 		-- Icon and query are in different fonts now; keep the pair centred as one line.
 		local searching = self.search ~= ""
-		local text = searching and self.search or SEARCH_HINT
+		local text = searching and self.search or self.localization:get("SongSelection_TypeToBegin")
 		local icon = "\u{f002}"
 		local icon_width = self.search_icon_font:getWidth(icon)
 		local gap = self.search_font:getWidth(" ")
@@ -179,9 +182,9 @@ function SettingsOverlay:createContent(content)
 	content:anchorFixed(0, 0, PANEL_WIDTH, 0)
 	content:setDraw(function() self:drawHighlight() end)
 
-	content:add(Label(Resources.getFont(28, "light"), "Options", {1, 1, 1, 1}, "center"))
+	content:add(Label(Resources.getFont(28, "light"), self.localization:get("Options_Options"), {1, 1, 1, 1}, "center"))
 		:setWidth(PANEL_WIDTH):setPosition(0, TITLE_Y)
-	content:add(Label(Resources.getFont(19, "light"), "Change the way Rizu behaves", {0.83, 0.38, 0.47, 1}, "center"))
+	content:add(Label(Resources.getFont(19, "light"), self.localization:get("Options_HeaderBlurb"), {0.83, 0.38, 0.47, 1}, "center"))
 		:setWidth(PANEL_WIDTH):setPosition(0, BLURB_Y)
 
 	local section_font = Resources.getFont(33)

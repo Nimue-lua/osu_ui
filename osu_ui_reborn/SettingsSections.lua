@@ -1,6 +1,7 @@
 local ScrollSpeed = require("rizu.gameplay.ScrollSpeed")
 local Settings = require("rizu.config.Settings")
 
+local Localization = require("osu_ui_reborn.Localization")
 local PackageConfig = require("osu_ui_reborn.Config")
 local SkinFiles = require("osu_ui_reborn.SkinFiles")
 
@@ -44,8 +45,15 @@ end
 ---@param api rizu.api.GameApi
 ---@param config osu_ui_reborn.Config?
 ---@param on_open_bindings fun()? Opens the gameplay key binding modal from the Input section's button.
+---@param localization osu_ui_reborn.Localization?
 ---@return osu_ui_reborn.SettingsSections.Section[]
-local function build(api, config, on_open_bindings)
+local function build(api, config, on_open_bindings, localization)
+	localization = localization or Localization()
+	---@param key string
+	---@return string
+	local function t(key)
+		return localization:get(key)
+	end
 	local settings = api.settings
 	local audio_keys = Settings.keys.audio
 	local gameplay_keys = Settings.keys.gameplay
@@ -123,18 +131,19 @@ local function build(api, config, on_open_bindings)
 			function() return config:getString(PackageConfig.keys.stats_source) end,
 			function(value) config:setString(PackageConfig.keys.stats_source, value) end)
 		stats_element.refresh_options = statsOptions
-		general_groups[#general_groups + 1] = {name = "Song select", elements = {stats_element}}
+		general_groups[#general_groups + 1] = {name = t("Options_SongSelect"), elements = {stats_element}}
 	end
 
 	local graphics_groups = {
-		{name = "Renderer", elements = {
-			boundDropdown("Vsync:", {{label = "Enabled", value = 1}, {label = "Disabled", value = 0},
-					{label = "Adaptive", value = -1}},
+		{name = t("Options_Graphics_Renderer"), elements = {
+			boundDropdown(t("Options_Graphics_Vsync"), {{label = t("Options_Graphics_Enabled"), value = 1},
+					{label = t("Options_Graphics_Disabled"), value = 0},
+					{label = t("Options_Graphics_Adaptive"), value = -1}},
 				function() return settings:getNumber(graphics_keys.vsync) end,
 				function(value) settings:setNumber(graphics_keys.vsync, value) end),
-			boundSlider("Frame limiter:", graphics_keys.fps, function(v) return ("%i FPS"):format(v) end),
-			settingCheckbox("Unlimited FPS", graphics_keys.unlimited_fps),
-			settingCheckbox("Vsync in menus", graphics_keys.vsync_on_select),
+			boundSlider(t("Options_Graphics_FrameLimiter"), graphics_keys.fps, function(v) return ("%i FPS"):format(v) end),
+			settingCheckbox(t("Options_Graphics_FrameLimiter_Unlim"), graphics_keys.unlimited_fps),
+			settingCheckbox(t("Options_Graphics_VsyncInMenus"), graphics_keys.vsync_on_select),
 		}},
 	}
 	-- The skin list is the gameplay skin registry's osu! skins: it scans
@@ -157,10 +166,32 @@ local function build(api, config, on_open_bindings)
 			end
 			return ""
 		end
-		local skin_element = boundDropdown("UI skin:", skinOptions(), readSkin,
+		local skin_element = boundDropdown(t("Options_Graphics_UISkin"), skinOptions(), readSkin,
 			function(value) config:setString(PackageConfig.keys.ui_skin, value) end)
 		skin_element.refresh_options = skinOptions
-		graphics_groups[#graphics_groups + 1] = {name = "Skin", elements = {skin_element}}
+		graphics_groups[#graphics_groups + 1] = {name = t("Options_TabSkin"), elements = {skin_element}}
+	end
+	-- The language list comes from resources/localization/list.lua, as in the
+	-- legacy panel. Changing it rebuilds the screens in UserInterface.
+	if config then
+		local function languageOptions()
+			local options = {} ---@type osu_ui_reborn.views.Dropdown.Option[]
+			for _, language in ipairs(Localization.languages()) do
+				options[#options + 1] = {label = language.name, value = language.filepath}
+			end
+			return options
+		end
+		local function readLanguage()
+			local value = config:getString(PackageConfig.keys.language)
+			for _, option in ipairs(languageOptions()) do
+				if option.value == value then return value end
+			end
+			return "en.txt"
+		end
+		local language_element = boundDropdown(t("Options_Graphics_SelectLanguage"), languageOptions(), readLanguage,
+			function(value) config:setString(PackageConfig.keys.language, value) end)
+		language_element.refresh_options = languageOptions
+		graphics_groups[#graphics_groups + 1] = {name = t("Options_Graphics_Language"), elements = {language_element}}
 	end
 
 	-- The scroll speed slider shows the value in the chosen type's scale, as in the default UI.
@@ -176,7 +207,7 @@ local function build(api, config, on_open_bindings)
 	end
 	speed_element = {
 		type = "slider",
-		label = "Scroll speed:",
+		label = t("Options_Gameplay_ScrollSpeedLol"),
 		format = function(value)
 			local speed_type = settings:getChoice(gameplay_keys.speed_type)
 			return assert(ScrollSpeed.formats[speed_type]):format(value)
@@ -193,7 +224,7 @@ local function build(api, config, on_open_bindings)
 	syncSpeedElement()
 
 	local scroll_elements = {
-		boundDropdown("Scroll speed type:", {{label = "osu!", value = "osu"}, {label = "Rizu", value = "default"}},
+		boundDropdown(t("Options_Gameplay_ScrollSpeedType"), {{label = "osu!", value = "osu"}, {label = "Rizu", value = "default"}},
 			function() return settings:getChoice(gameplay_keys.speed_type) end,
 			function(value)
 				settings:setChoice(gameplay_keys.speed_type, value)
@@ -201,20 +232,20 @@ local function build(api, config, on_open_bindings)
 			end),
 	}
 	if cheats_enabled then
-		scroll_elements[#scroll_elements + 1] = boundDropdown("Tempo factor",
-			{{label = "Average", value = "average"}, {label = "Primary", value = "primary"},
-				{label = "Minimum", value = "minimum"}, {label = "Maximum", value = "maximum"}},
+		scroll_elements[#scroll_elements + 1] = boundDropdown(t("Options_Gameplay_TempoFactor"),
+			{{label = t("Options_Gameplay_Average"), value = "average"}, {label = t("Options_Gameplay_Primary"), value = "primary"},
+				{label = t("Options_Gameplay_Minimum"), value = "minimum"}, {label = t("Options_Gameplay_Maximum"), value = "maximum"}},
 			function() return settings:getChoice(gameplay_keys.tempo_factor) end,
 			function(value) settings:setChoice(gameplay_keys.tempo_factor, value) end)
 	end
 	scroll_elements[#scroll_elements + 1] = speed_element
-	scroll_elements[#scroll_elements + 1] = boundCheckbox("Constant scroll speed",
+	scroll_elements[#scroll_elements + 1] = boundCheckbox(t("Options_Gameplay_ConstantScrollSpeed"),
 		function() return api.play:getToggle("constant_scroll") end,
 		function(value) api.play:setToggle("constant_scroll", value) end)
-	scroll_elements[#scroll_elements + 1] = settingCheckbox("Scale scroll speed with rate", gameplay_keys.scale_speed)
+	scroll_elements[#scroll_elements + 1] = settingCheckbox(t("Options_Gameplay_ScaleScrollSpeedWithRate"), gameplay_keys.scale_speed)
 
 	-- Both playback modes are kept in sync, as in the default UI's offset section.
-	local universal_offset = boundSlider("Universal offset:", gameplay_keys.offset_audio_mode.bass_sample, ms)
+	local universal_offset = boundSlider(t("OptionsOffsetWizard_UniversalOffset"), gameplay_keys.offset_audio_mode.bass_sample, ms)
 	universal_offset.set = function(value)
 		settings:setNumber(gameplay_keys.offset_audio_mode.bass_sample, value)
 		settings:setNumber(gameplay_keys.offset_audio_mode.bass_fx_tempo, value)
@@ -223,7 +254,7 @@ local function build(api, config, on_open_bindings)
 	local input_offset_elements = {}
 	if cheats_enabled then
 		input_offset_elements[#input_offset_elements + 1] =
-			boundSlider("Input offset:", gameplay_keys.offset_input, ms)
+			boundSlider(t("Options_Input_InputOffset"), gameplay_keys.offset_input, ms)
 	end
 	-- The layout button opens the key binding modal, as in the legacy panel.
 	local layout_elements = {{
@@ -234,22 +265,22 @@ local function build(api, config, on_open_bindings)
 	-- Bound values are re-read from the settings on every build and on every show of the panel
 	-- (see SettingsOverlay:refreshBound).
 	local sections = {
-		{name = "General", icon = "\u{f013}", groups = general_groups},
-		{name = "Graphics", icon = "\u{f108}", groups = graphics_groups},
-		{name = "Gameplay", icon = "\u{f10c}", groups = {
-			{name = "Scroll speed", elements = scroll_elements},
+		{name = t("Options_TabGeneral"), icon = "\u{f013}", groups = general_groups},
+		{name = t("Options_TabGraphics"), icon = "\u{f108}", groups = graphics_groups},
+		{name = t("Options_TabGameplay"), icon = "\u{f10c}", groups = {
+			{name = t("Options_Gameplay_ScrollSpeed"), elements = scroll_elements},
 		}},
-		{name = "Audio", icon = "\u{f026}", groups = {
-			{name = "Volume", elements = {
-				boundSlider("Master:", audio_keys.volume_master, percent),
-				boundSlider("Music:", audio_keys.volume_music, percent),
-				boundSlider("Effect:", audio_keys.volume_keysounds, percent),
-				boundSlider("User Interface:", audio_keys.volume_ui, percent),
+		{name = t("Options_TabAudio"), icon = "\u{f026}", groups = {
+			{name = t("Options_Audio_Volume"), elements = {
+				boundSlider(t("Options_Audio_Master"), audio_keys.volume_master, percent),
+				boundSlider(t("Options_Audio_Music"), audio_keys.volume_music, percent),
+				boundSlider(t("Options_Audio_Effect"), audio_keys.volume_keysounds, percent),
+				boundSlider(t("Options_Audio_UserInterface"), audio_keys.volume_ui, percent),
 			}},
-			{name = "Offset adjustment", elements = {
+			{name = t("Options_Audio_Offset"), elements = {
 				universal_offset,
 			}},
-			{name = "Offset adjustment for chart formats", elements = {
+			{name = t("Options_Audio_ChartFormatOffsets"), elements = {
 				boundSlider("osu", gameplay_keys.offset_format.osu, ms),
 				boundSlider("qua", gameplay_keys.offset_format.quaver, ms),
 				boundSlider("sm", gameplay_keys.offset_format.stepmania, ms),
@@ -259,14 +290,14 @@ local function build(api, config, on_open_bindings)
 	}
 	local input_groups = {{name = "Layout", elements = layout_elements}}
 	if #input_offset_elements > 0 then
-		input_groups[#input_groups + 1] = {name = "Offset adjustment", elements = input_offset_elements}
+		input_groups[#input_groups + 1] = {name = t("Options_Audio_Offset"), elements = input_offset_elements}
 	end
-	sections[#sections + 1] = {name = "Input", icon = "\u{f11b}", groups = input_groups}
+	sections[#sections + 1] = {name = t("Options_TabInput"), icon = "\u{f11b}", groups = input_groups}
 	return sections
 end
 
 ---@class osu_ui_reborn.SettingsSections
----@field build fun(api: rizu.api.GameApi, config: osu_ui_reborn.Config?, on_open_bindings: fun()?): osu_ui_reborn.SettingsSections.Section[]
+---@field build fun(api: rizu.api.GameApi, config: osu_ui_reborn.Config?, on_open_bindings: fun()?, localization: osu_ui_reborn.Localization?): osu_ui_reborn.SettingsSections.Section[]
 local SettingsSections = {build = build}
 
 return SettingsSections

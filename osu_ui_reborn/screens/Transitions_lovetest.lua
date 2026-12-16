@@ -599,6 +599,7 @@ function test.mods_modal_syncs_line_and_preview(t)
 
 	local Localization = require("osu_ui_reborn.Localization")
 	t:eq(Localization():get("General_Cancel"), "Cancel", "the legacy localization files load")
+	t:eq(Localization("es.txt"):get("General_Cancel"), "Cancelar", "the Spanish file loads over English")
 
 	overlay:showMods()
 	t:eq(mods.open, true)

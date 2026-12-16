@@ -11,10 +11,10 @@ General_Volume=Volume: %s
 
 UserProfile_Guest=Guest
 
-Menu_GeneralInformation=You have %i beatmaps available!\ngucci!mania has been running for %s.\nIt is currently %s.
+Menu_GeneralInformation=You have %i beatmaps available!\nRizu has been running for %s.\nIt is currently %s.
 
 Options_Options=Options
-Options_HeaderBlurb=Change the way gucci!mania behaves
+Options_HeaderBlurb=Change the way Rizu behaves
 Options_TabGeneral=General
 Options_TabGameplay=Gameplay
 Options_TabGraphics=Graphics
@@ -271,3 +271,7 @@ Update_ClickToUpdate2=Click here to restart now!
 Update_Downloading=Downloading an update...
 
 Player_WaitBeforePausing=Wait at least one second before pausing again.
+
+-- Lines the legacy header formed differently (notes/LN counts, no judge string).
+SongSelection_NotesInfo=Notes: %i Long notes: %i
+SongSelection_KeysInfo=Keys: %s HP:%g %s: %s
