@@ -94,8 +94,14 @@ function MainScreen:new(ui)
 		on_list = function() self:openSongSelect() end,
 	}))
 	self.music_control:setAlignment(1, 0):addPosition(-4, 2)
-	self.chrome:add(Image(Resources.sprites["menu-bat"])):setAlignment(1, 1):addPosition(-80, -48)
-	self.chrome:add(Image(Resources.sprites["menu-subscriber"])):setAlignment(1, 1):addPosition(-32, -48)
+	-- Stable centres the permission icons 50/20 from the right and 30 from the
+	-- bottom (480-high space), so offset the bottom-right alignment by half size.
+	local bat_width, bat_height = Resources.sprites["menu-bat"]:getDimensions()
+	self.chrome:add(Image(Resources.sprites["menu-bat"])):setAlignment(1, 1)
+		:addPosition(-80 + bat_width / 2, -48 + bat_height / 2)
+	local subscriber_width, subscriber_height = Resources.sprites["menu-subscriber"]:getDimensions()
+	self.chrome:add(Image(Resources.sprites["menu-subscriber"])):setAlignment(1, 1)
+		:addPosition(-32 + subscriber_width / 2, -48 + subscriber_height / 2)
 	-- Stable places this at (2, 2) in its 480-high coordinate space.
 	self.chrome:add(Copyright()):setAlignment(0, 1):addPosition(3.2, -3.2)
 

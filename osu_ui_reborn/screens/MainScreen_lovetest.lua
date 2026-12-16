@@ -73,6 +73,32 @@ function test.main_menu_chrome_and_parallax(t)
 	t:aeq(math.abs(main.background.parallax_y), 0, 0.01)
 end
 
+---@param chrome gui.View
+---@param sprite gui.Sprite
+---@return gui.View?
+local function findIcon(chrome, sprite)
+	for _, child in ipairs(chrome.children) do
+		if child.sprite == sprite then return child end
+	end
+end
+
+function test.permission_icons_centered_on_bottom_bar(t)
+	local manager, ui, main = setup()
+	ui:setScreen(main)
+	step(manager, 0.5)
+	local Resources = require("osu_ui_reborn.Resources")
+	local bat = findIcon(main.chrome, Resources.sprites["menu-bat"])
+	local subscriber = findIcon(main.chrome, Resources.sprites["menu-subscriber"])
+	t:assert(bat ~= nil, "BAT icon on the main menu")
+	t:assert(subscriber ~= nil, "supporter icon on the main menu")
+	-- Stable centres them 30 (480-high space) above the bottom edge: 48 here.
+	-- Tolerance 0.5: layout resolves rects rounded to whole pixels.
+	t:aeq(bat.x + bat.width / 2, main.root.width - 80, 0.5, "BAT icon centre x")
+	t:aeq(bat.y + bat.height / 2, main.root.height - 48, 0.5, "BAT icon centre y")
+	t:aeq(subscriber.x + subscriber.width / 2, main.root.width - 32, 0.5, "supporter icon centre x")
+	t:aeq(subscriber.y + subscriber.height / 2, main.root.height - 48, 0.5, "supporter icon centre y")
+end
+
 ---@param t testing.T
 function test.afk_idle_hides_menu_and_wakes(t)
 	local manager, ui, main = setup()
