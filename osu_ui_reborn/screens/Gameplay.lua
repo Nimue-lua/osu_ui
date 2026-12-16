@@ -114,7 +114,15 @@ function Gameplay:exit()
 end
 
 function Gameplay:quit()
-	self.ui:setScreen(self.ui:ensureScreen("song_select"), true)
+	local ui = self.ui
+	-- Fade to black and back, like the main menu <-> song select trip.
+	if ui.transition_overlay:fadeToBlack(function()
+		ui:setScreen(ui:ensureScreen("song_select"))
+		ui.transition_overlay:fadeFromBlack()
+	end) then
+		return
+	end
+	ui:setScreen(ui:ensureScreen("song_select"), true)
 end
 
 ---@param text string
@@ -227,7 +235,14 @@ function Gameplay:observeCompletion(dt)
 		self.finished_for = self.finished_for + dt
 		if self.finished_for >= RESULT_DELAY then
 			self.is_playing = false
-			self.ui:showResult(true)
+			local ui = self.ui
+			-- Fade to black and back, like the other screen trips.
+			if not ui.transition_overlay:fadeToBlack(function()
+				ui:showResult(true, false)
+				ui.transition_overlay:fadeFromBlack()
+			end) then
+				ui:showResult(true)
+			end
 		end
 		return
 	elseif gameplay:getProgress() < 1 then

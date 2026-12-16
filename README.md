@@ -26,7 +26,8 @@ This initial package contains:
 - transitions between screens crossfade and slide like the legacy UI: leaving song select slides
   the top and bottom bars, chart tree and score list back out, the main menu closes behind its
   fade, and the chart list fades out when the search, sort or grouping changes. Trips between the
-  main menu and song select instead fade to black and back, as in osu!; starting a Chart plays
+  main menu and song select, between song select and the ranking screen, leaving a play for
+  song select and finishing a play instead fade to black and back, as in osu!; starting a Chart plays
   song select's exit animation (the panels slide out as it fades) under a spinning loading
   sprite while the Chart loads;
 - song select's background parallaxes opposite the cursor and dims to osu!'s level, easing in on
@@ -81,7 +82,7 @@ Run everything from the package root (Linux; uses the host's bundled LÖVE AppIm
 ```
 
 This runs the host's `./test-love` filtered to this package: 27 headless tests in 6 files (`Grade`, `ChartTreeProjection`,
-`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 34 LÖVE tests in 7 files (`Font`, `Spectrum`, `ScoreList`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
+`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 39 LÖVE tests in 7 files (`Font`, `Spectrum`, `ScoreList`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
 runners blacklist `userdata`, so the script stages copies of the test files in a temporary `osu_reborn_stage/` directory at
 the Rizu root and symlinks the package there so `osu_ui_reborn.*` requires resolve; both are removed when the run finishes.
 Memory is capped at 2 GB, and the script exits non-zero if either suite reports failures or runs zero tests. Other installed

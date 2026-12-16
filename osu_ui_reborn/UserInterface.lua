@@ -199,11 +199,22 @@ function UserInterface:openScore(index)
 	if self.loading or not scores:getSelected() then return end
 	self.loading = true
 	scores:loadSelectedResult(function(ok, err)
-		self.loading = false
 		if ok then
+			-- Fade to black and back, like the main menu <-> song select trip.
+			if self.transition_overlay:fadeToBlack(function()
+				self.loading = false
+				self:showResult(false, false)
+				self.transition_overlay:fadeFromBlack()
+			end) then
+				return
+			end
+			self.loading = false
 			self:showResult(false)
 		elseif err then
+			self.loading = false
 			self.api.notifications:post("error", "score_load_failed", "Could not load score", err)
+		else
+			self.loading = false
 		end
 	end)
 end
@@ -220,9 +231,12 @@ function UserInterface:setScreen(screen, keep_previous_visible)
 end
 
 ---@param from_play boolean The play that just ended, rather than a score from the list.
-function UserInterface:showResult(from_play)
+---@param keep_previous_visible boolean? Keep the previous screen drawing under the ranking
+---screen, for the play's exit fade; the fade-to-black trip from song select passes false.
+function UserInterface:showResult(from_play, keep_previous_visible)
 	self.result_from_play = from_play
-	self:setScreen(self:ensureScreen("result"), true)
+	if keep_previous_visible == nil then keep_previous_visible = true end
+	self:setScreen(self:ensureScreen("result"), keep_previous_visible)
 end
 
 function UserInterface:load()

@@ -284,8 +284,17 @@ function Result:play(load)
 end
 
 function Result:back()
-	self.ui.api.result:close()
-	self.ui:setScreen(self.ui:ensureScreen("song_select"), true)
+	local ui = self.ui
+	-- Fade to black and back, like the main menu <-> song select trip.
+	if ui.transition_overlay:fadeToBlack(function()
+		ui.api.result:close()
+		ui:setScreen(ui:ensureScreen("song_select"))
+		ui.transition_overlay:fadeFromBlack()
+	end) then
+		return
+	end
+	ui.api.result:close()
+	ui:setScreen(ui:ensureScreen("song_select"), true)
 end
 
 ---@param animate boolean? Play osu!stable's entrance in, as after a play. False snaps to the end.

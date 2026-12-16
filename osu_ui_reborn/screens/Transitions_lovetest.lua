@@ -896,4 +896,147 @@ function test.alt_wheel_volume_overlay(t)
 	settings:setChoice(keys.volume_type, "linear")
 end
 
+---@param t testing.T
+function test.select_to_result_fades_to_black(t)
+	local ui, manager = setupUi()
+	local select = ui:ensureScreen("song_select")
+	local result = ui:ensureScreen("result")
+	local overlay = ui.transition_overlay
+	manager:setScreen(select)
+	step(manager, 1)
+	t:eq(select.root.opacity, 1)
+	t:eq(ui.api.scores:getCount(), 1, "the fake chart has one score to open")
+
+	ui:openScore(1)
+	step(manager, 0.1)
+	-- Still on song select, fading to black; the result has not taken over yet.
+	t:eq(manager.input_screen, select, "still on song select mid-fade")
+	t:assert(overlay.level > 0.3 and overlay.level < 1, "fading to black")
+	t:eq(manager:getVisibleIndex(result), nil, "result not shown yet")
+
+	step(manager, 0.2)
+	t:eq(manager.input_screen, result, "switched to the ranking screen at black")
+	t:eq(manager:getVisibleIndex(select), nil, "song select hidden after the switch")
+	t:eq(overlay.phase, "in", "fading back in")
+	t:assert(overlay.level > 0, "still black immediately after the switch")
+
+	step(manager, 1)
+	t:eq(overlay.level, 0)
+	t:eq(overlay.phase, "idle")
+	t:eq(result.root.opacity, 1)
+end
+
+---@param t testing.T
+function test.result_back_to_select_fades_to_black(t)
+	local ui, manager = setupUi()
+	local select = ui:ensureScreen("song_select")
+	local result = ui:ensureScreen("result")
+	local overlay = ui.transition_overlay
+	manager:setScreen(select)
+	step(manager, 0.5)
+	ui:showResult(false)
+	step(manager, 0.5)
+	t:eq(manager.input_screen, result)
+
+	local closes = 0
+	ui.api.result.close = function() closes = closes + 1 end
+	result:back()
+	step(manager, 0.1)
+	-- Still on the ranking screen, fading to black; its score closes at black.
+	t:eq(manager.input_screen, result, "still on the ranking screen mid-fade")
+	t:eq(closes, 0, "result not closed until black")
+	t:assert(overlay.level > 0.3 and overlay.level < 1, "fading to black")
+
+	step(manager, 0.2)
+	t:eq(manager.input_screen, select, "switched to song select at black")
+	t:eq(closes, 1, "result closed once")
+	t:eq(manager:getVisibleIndex(result), nil, "ranking screen hidden after the switch")
+	t:eq(overlay.phase, "in", "fading back in")
+
+	step(manager, 1)
+	t:eq(overlay.level, 0)
+	t:eq(overlay.phase, "idle")
+	t:eq(select.root.opacity, 1)
+end
+
+---@param t testing.T
+function test.gameplay_quit_to_select_fades_to_black(t)
+	local ui, manager = setupUi()
+	local select = ui:ensureScreen("song_select")
+	manager:setScreen(select)
+	step(manager, 1)
+
+	ui.api.gameplay.isLoaded = function() return true end
+	local finish_load ---@type fun(ok: boolean, err: string?)?
+	ui.api.play.start = function(_, _, f) finish_load = f end
+	ui:loadSelectedChart(false)
+	step(manager, 0.3)
+	finish_load(true)
+	step(manager, 1)
+	local gameplay = ui:ensureScreen("gameplay")
+	local overlay = ui.transition_overlay
+	t:eq(manager.input_screen, gameplay, "in the play")
+	t:eq(overlay.phase, "idle", "loading spinner settled")
+
+	gameplay:quit()
+	step(manager, 0.1)
+	-- Still in the play, fading to black; song select has not taken over yet.
+	t:eq(manager.input_screen, gameplay, "still in the play mid-fade")
+	t:assert(overlay.level > 0.3 and overlay.level < 1, "fading to black")
+
+	step(manager, 0.2)
+	t:eq(manager.input_screen, select, "switched to song select at black")
+	t:eq(manager:getVisibleIndex(gameplay), nil, "gameplay hidden after the switch")
+	t:eq(overlay.phase, "in", "fading back in")
+
+	step(manager, 1)
+	t:eq(overlay.level, 0)
+	t:eq(overlay.phase, "idle")
+	t:eq(select.root.opacity, 1)
+end
+
+---@param t testing.T
+function test.gameplay_finish_to_result_fades_to_black(t)
+	local ui, manager = setupUi()
+	local select = ui:ensureScreen("song_select")
+	local result = ui:ensureScreen("result")
+	manager:setScreen(select)
+	step(manager, 1)
+
+	ui.api.gameplay.isLoaded = function() return true end
+	local finish_load ---@type fun(ok: boolean, err: string?)?
+	ui.api.play.start = function(_, _, f) finish_load = f end
+	ui:loadSelectedChart(false)
+	step(manager, 0.3)
+	finish_load(true)
+	step(manager, 1)
+	local gameplay = ui:ensureScreen("gameplay")
+	local overlay = ui.transition_overlay
+	t:eq(manager.input_screen, gameplay, "in the play")
+	t:eq(overlay.phase, "idle", "loading spinner settled")
+
+	-- The chart ends: the result delay runs first, still in the play.
+	ui.api.gameplay.getProgress = function() return 1 end
+	step(manager, 0.5)
+	t:eq(manager.input_screen, gameplay, "still in the play during the result delay")
+	t:eq(overlay.phase, "idle", "no fade yet")
+	t:eq(overlay.level, 0)
+
+	step(manager, 0.6)
+	-- The delay elapsed and the fade to black is under way.
+	t:eq(manager.input_screen, gameplay, "still in the play mid-fade")
+	t:eq(overlay.phase, "out", "fading to black")
+	t:assert(overlay.level > 0.3 and overlay.level < 1, "fading to black")
+
+	step(manager, 0.4)
+	t:eq(manager.input_screen, result, "switched to the ranking screen at black")
+	t:eq(manager:getVisibleIndex(gameplay), nil, "gameplay hidden after the switch")
+	t:eq(overlay.phase, "in", "fading back in")
+
+	step(manager, 1)
+	t:eq(overlay.level, 0)
+	t:eq(overlay.phase, "idle")
+	t:eq(result.root.opacity, 1)
+end
+
 return test
