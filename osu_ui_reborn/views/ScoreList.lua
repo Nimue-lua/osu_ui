@@ -1,6 +1,7 @@
 local VirtualizedList = require("gui.VirtualizedList")
 local Painter = require("gui.Painter")
 local Easing = require("gui.anim.Easing")
+local TweenValue = require("gui.anim.TweenValue")
 local ModifierModel = require("sphere.models.ModifierModel")
 
 local Resources = require("osu_ui_reborn.Resources")
@@ -10,11 +11,17 @@ local PANEL_HEIGHT = 58
 local ROW_STEP = 53
 local PANEL_WIDTH = 385
 -- osu!stable's SongSelection.DisplayScorePanel: each row slides 200 (of 480) from the left with
--- OutBack in 400 ms and fades in over 200 ms, 50 ms after the row above.
+-- OutBack in 400 ms and fades in over 200 ms, 50 ms after the row above. The rank text and the
+-- avatar in its slot get neither transformation: the rank starts transparent and only fades in
+-- (100 ms, linear) while its panel is hovered, and the panel brightens over 200 ms on hover.
 local SLIDE_DISTANCE = 320
 local SLIDE_DELAY = 0.05
 local SLIDE_DURATION = 0.4
 local FADE_DURATION = 0.2
+local RANK_FADE_DURATION = 0.1
+local HOVER_FADE_DURATION = 0.2
+local BACKGROUND_ALPHA = 0.588
+local BACKGROUND_HOVER_ALPHA = 0.2
 local ease_out_back = Easing.resolve("OutBack")
 -- OutBack overshoots by 10% of the slide; the view is this much wider so its clip keeps the panels whole.
 local OVERSHOOT_ROOM = 40
@@ -28,6 +35,10 @@ local OVERSHOOT_ROOM = 40
 ---@field accuracy string
 ---@field improvement string
 
+---@class osu_ui_reborn.views.ScoreList.HoverFade
+---@field rank gui.anim.TweenValue
+---@field bg gui.anim.TweenValue
+
 ---@class osu_ui_reborn.views.ScoreList : gui.VirtualizedList
 ---@operator call: osu_ui_reborn.views.ScoreList
 ---@field scores rizu.api.Scores
@@ -35,6 +46,8 @@ local OVERSHOOT_ROOM = 40
 ---@field on_select fun(index: integer)?
 ---@field items osu_ui_reborn.views.ScoreList.Item[]
 ---@field hover_index integer?
+---@field hover_fades {[integer]: osu_ui_reborn.views.ScoreList.HoverFade}
+---@field hover_fade_index integer? The row the hover fades were last aimed at.
 ---@field age number Seconds since the last reload, drives the slide-in.
 ---@field loading boolean
 ---@field empty_alpha number
@@ -50,6 +63,8 @@ function ScoreList:new(scores, username, on_select)
 	self.on_select = on_select
 	self.items = {}
 	self.hover_index = nil
+	self.hover_fades = {}
+	self.hover_fade_index = nil
 	self.age = math.huge
 	self.loading = false
 	self.empty_alpha = 0
@@ -58,7 +73,8 @@ function ScoreList:new(scores, username, on_select)
 	self.name_font = Resources.getFont(21)
 	self.score_font = Resources.getFont(16)
 	self.small_font = Resources.getFont(14)
-	self.rank_font = Resources.getFont(28)
+	-- Rank text is bold in osu!stable (TextBold).
+	self.rank_font = Resources.getFont(28, "bold")
 end
 
 ---@param n number
@@ -112,6 +128,9 @@ function ScoreList:reload()
 		}
 	end
 	self.items = items
+	-- Fresh rows, as in osu!stable: no rank shows until a panel is hovered again.
+	self.hover_fades = {}
+	self.hover_fade_index = nil
 	self.age = 0
 	self:scrollTo(0, true)
 end
@@ -143,6 +162,51 @@ function ScoreList:getRowAnimation(row)
 	return ease_out_back(math.min(1, t / SLIDE_DURATION)), math.min(1, t / FADE_DURATION)
 end
 
+---Aims the hover fades at the current hover row (stable's OnHover/OnHoverLost) and advances
+---them. On the row the pointer leaves the rank and panel brightening fade back out.
+---@param dt number
+function ScoreList:updateHoverFades(dt)
+	if self.hover_fade_index ~= self.hover_index then
+		local previous = self.hover_fade_index and self.hover_fades[self.hover_fade_index]
+		if previous then
+			previous.rank:set(0)
+			previous.bg:set(0)
+		end
+		if self.hover_index then
+			local fade = self.hover_fades[self.hover_index]
+			if not fade then
+				fade = {rank = TweenValue({duration = RANK_FADE_DURATION}), bg = TweenValue({duration = HOVER_FADE_DURATION})}
+				self.hover_fades[self.hover_index] = fade
+			end
+			fade.rank:set(1)
+			fade.bg:set(1)
+		end
+		self.hover_fade_index = self.hover_index
+	end
+
+	for index, fade in pairs(self.hover_fades) do
+		fade.rank:update(dt)
+		fade.bg:update(dt)
+		if index ~= self.hover_index and fade.rank:get() == 0 and fade.bg:get() == 0 then
+			self.hover_fades[index] = nil
+		end
+	end
+end
+
+---@param row integer
+---@return number Rank text alpha, 0..1: 1 only while the row is hovered.
+function ScoreList:getRankAlpha(row)
+	local fade = self.hover_fades[row]
+	return fade and fade.rank:get() or 0
+end
+
+---@param row integer
+---@return number Panel hover brightening, 0..1.
+function ScoreList:getHoverProgress(row)
+	local fade = self.hover_fades[row]
+	return fade and fade.bg:get() or 0
+end
+
 ---@param dt number
 function ScoreList:update(dt)
 	VirtualizedList.update(self, dt)
@@ -162,6 +226,7 @@ function ScoreList:update(dt)
 			self.hover_index = row
 		end
 	end
+	self:updateHoverFades(dt)
 end
 
 function ScoreList:draw()
@@ -182,30 +247,34 @@ function ScoreList:draw()
 	for index = last, first, -1 do
 		local item = self.items[index]
 		local slide, alpha = self:getRowAnimation(index)
-		if alpha > 0.001 then
+		local rank_alpha = self:getRankAlpha(index)
+		if alpha > 0.001 or rank_alpha > 0.001 then
 			local x = (slide - 1) * SLIDE_DISTANCE
 			local y = (index - 1) * ROW_STEP - scroll
-			local hover = index == self.hover_index and 0.2 or 0
-			Painter.setColorRgb(0, 0, 0, (0.588 + hover) * alpha)
-			background:draw(x, y + 4, 0, PANEL_WIDTH / bw, 0.555)
+			if alpha > 0.001 then
+				local hover = self:getHoverProgress(index)
+				Painter.setColorRgb(0, 0, 0, (BACKGROUND_ALPHA + BACKGROUND_HOVER_ALPHA * hover) * alpha)
+				background:draw(x, y + 4, 0, PANEL_WIDTH / bw, 0.555)
 
-			-- Rank, in place of the avatar.
-			Painter.setColorRgb(0.1, 0.1, 0.1, alpha)
-			sprites.pixel:draw(x + 6, y + 10, 0, 46, 46)
-			Painter.setColorRgb(1, 1, 1, alpha)
-			self.rank_font:printf(tostring(item.rank), x + 6, y + 10 + (46 - self.rank_font:getHeight()) / 2,
-				46, "center")
+				Painter.setColorRgb(1, 1, 1, alpha)
+				local grade = sprites["ranking-" .. item.grade .. "-small"]
+				local gw, gh = grade:getDimensions()
+				grade:draw(x + 73 - gw / 2, y + 32 - gh / 2)
 
-			local grade = sprites["ranking-" .. item.grade .. "-small"]
-			local gw, gh = grade:getDimensions()
-			grade:draw(x + 73 - gw / 2, y + 32 - gh / 2)
+				self.name_font:print(item.username, x + 96, y + 9)
+				self.score_font:print(item.score_line, x + 96, y + 33)
+				local right = x
+				self.small_font:printf(item.mods, right, y + 8, 375, "right")
+				self.small_font:printf(item.accuracy, right, y + 23, 375, "right")
+				self.small_font:printf(item.improvement, right, y + 38, 375, "right")
+			end
 
-			self.name_font:print(item.username, x + 96, y + 9)
-			self.score_font:print(item.score_line, x + 96, y + 33)
-			local right = x
-			self.small_font:printf(item.mods, right, y + 8, 375, "right")
-			self.small_font:printf(item.accuracy, right, y + 23, 375, "right")
-			self.small_font:printf(item.improvement, right, y + 38, 375, "right")
+			-- Rank over the avatar slot: no slide or entrance fade, only the hover fade.
+			if rank_alpha > 0.001 then
+				Painter.setColorRgb(1, 1, 1, rank_alpha)
+				self.rank_font:printf(tostring(item.rank), 6, y + 10 + (46 - self.rank_font:getHeight()) / 2,
+					46, "center")
+			end
 		end
 	end
 end

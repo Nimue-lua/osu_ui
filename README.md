@@ -81,7 +81,7 @@ Run everything from the package root (Linux; uses the host's bundled LÖVE AppIm
 ```
 
 This runs the host's `./test-love` filtered to this package: 27 headless tests in 6 files (`Grade`, `ChartTreeProjection`,
-`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 30 LÖVE tests in 6 files (`Font`, `Spectrum`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
+`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 34 LÖVE tests in 7 files (`Font`, `Spectrum`, `ScoreList`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
 runners blacklist `userdata`, so the script stages copies of the test files in a temporary `osu_reborn_stage/` directory at
 the Rizu root and symlinks the package there so `osu_ui_reborn.*` requires resolve; both are removed when the run finishes.
 Memory is capped at 2 GB, and the script exits non-zero if either suite reports failures or runs zero tests. Other installed
