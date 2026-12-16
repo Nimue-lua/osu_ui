@@ -191,21 +191,28 @@ function test.select_background_dim_flash_and_reveal(t)
 	local manager, ui, main, select = setup()
 	manager:setScreen(select)
 
-	-- The chart preview (video + notes) sits fullscreen above the background
-	-- image, under the dim.
+	-- The video stays fullscreen in the background, under the dim; the
+	-- notes preview is a small window above the dim, so the dim does not
+	-- darken the notes.
 	local order = {}
 	for i, child in ipairs(select.root.children) do
 		order[child] = i
 	end
+	t:assert(select.background_video ~= nil, "background video exists")
+	t:assert(order[select.background] < order[select.background_video], "video above background image")
+	t:assert(order[select.background_video] < order[select.dim], "video under dim")
 	t:assert(select.chart_preview ~= nil, "chart preview exists")
-	t:assert(order[select.background] < order[select.chart_preview], "preview above background")
-	t:assert(order[select.chart_preview] < order[select.dim], "preview under dim")
+	t:assert(order[select.dim] < order[select.chart_preview], "preview above dim")
+	t:eq(select.chart_preview.bga_renderer, nil, "preview window draws no video")
 
 	-- The dim has not started yet on entry.
 	t:eq(select.dim_alpha, 0)
 
 	step(manager, 0.25)
 	t:assert(select.chart_preview.preview_canvas ~= nil, "chart preview canvas created")
+	t:aeq(select.background_video.width, select.root.width, 1, "video fills the screen width")
+	t:aeq(select.background_video.height, select.root.height, 1, "video fills the screen height")
+	t:assert(select.chart_preview.width < select.root.width, "preview window is smaller than the screen")
 	-- Dim eases toward osu!'s 0.4 but is not there yet; the flash (0.1 at entry) is halfway out.
 	t:assert(select.dim_alpha > 0.12 and select.dim_alpha < 0.25, "dim eased partway")
 	t:aeq(select.flash.opacity, 0.05, 0.01)
@@ -233,6 +240,80 @@ function test.select_background_dim_flash_and_reveal(t)
 	local norm_y = math.max(-1, math.min(1, local_y / background.height * 2 - 1))
 	t:aeq(background.parallax_x, -norm_x * (background.width / background.height) * 768 / 360, 0.01)
 	t:aeq(background.parallax_y, -norm_y * 768 / 360, 0.01)
+end
+
+---@param t testing.T
+function test.chart_preview_window_drags_and_resizes(t)
+	local manager, _, _, select = setup()
+	manager:setScreen(select)
+	step(manager, 1)
+	local preview = select.chart_preview
+	t:assert(preview.handles_mouse_input, "preview window handles mouse input")
+
+	local start_x, start_y = preview.x, preview.y
+	local start_width, start_height = preview.width, preview.height
+	t:assert(start_width > 0 and start_height > 0, "preview window has a size")
+
+	---@param local_x number
+	---@param local_y number
+	---@return number screen_x
+	---@return number screen_y
+	local function toScreen(local_x, local_y)
+		return preview.world_transform:transformPoint(local_x, local_y)
+	end
+
+	-- Dragging the interior moves the window.
+	local cx, cy = toScreen(start_width / 2, start_height / 2)
+	local tx, ty = toScreen(start_width / 2 + 40, start_height / 2 + 30)
+	t:eq(preview:onMouseDown({button = 1, x = cx, y = cy}), true, "interior press starts a window drag")
+	t:eq(preview:onDragStart({button = 1, x = tx, y = ty, press_x = cx, press_y = cy}), true)
+	t:eq(preview:onDrag({button = 1, x = tx, y = ty}), true)
+	preview:onDragEnd({button = 1, x = tx, y = ty})
+	step(manager, 0.1)
+	t:aeq(preview.x, start_x + 40, 1, "dragging the interior moves the window")
+	t:aeq(preview.y, start_y + 30, 1)
+	t:aeq(preview.width, start_width, 1, "moving keeps the size")
+
+	-- Dragging the bottom-right corner resizes from that corner.
+	local bx, by = toScreen(preview.width - 2, preview.height - 2)
+	local rx, ry = toScreen(preview.width - 2 + 30, preview.height - 2 + 20)
+	preview:onMouseDown({button = 1, x = bx, y = by})
+	preview:onDragStart({button = 1, x = rx, y = ry, press_x = bx, press_y = by})
+	preview:onDragEnd({button = 1, x = rx, y = ry})
+	step(manager, 0.1)
+	t:aeq(preview.width, start_width + 30, 1, "corner drag widens the window")
+	t:aeq(preview.height, start_height + 20, 1, "corner drag heightens the window")
+	t:aeq(preview.x, start_x + 40, 1, "corner resize keeps the position")
+
+	-- Dragging the left edge (even diagonally) resizes while the right edge
+	-- stays put and the vertical position and height do not move.
+	local right = preview.x + preview.width
+	local lx, ly = toScreen(2, preview.height / 2)
+	local mx, my = toScreen(2 + 25, preview.height / 2 + 18)
+	preview:onMouseDown({button = 1, x = lx, y = ly})
+	preview:onDragStart({button = 1, x = mx, y = my, press_x = lx, press_y = ly})
+	preview:onDragEnd({button = 1, x = mx, y = my})
+	step(manager, 0.1)
+	t:aeq(preview.x + preview.width, right, 1, "left edge resize keeps the right edge")
+	t:aeq(preview.width, start_width + 30 - 25, 1, "left edge drag narrows the window")
+	t:aeq(preview.y, start_y + 30, 1, "left edge drag does not move the window vertically")
+	t:aeq(preview.height, start_height + 20, 1, "left edge drag keeps the height")
+
+	-- Dragging the bottom edge (even diagonally) resizes while the
+	-- horizontal position and width do not move.
+	local ux, uy = toScreen(preview.width / 2, preview.height - 2)
+	local vx, vy = toScreen(preview.width / 2 + 22, preview.height - 2 + 15)
+	preview:onMouseDown({button = 1, x = ux, y = uy})
+	preview:onDragStart({button = 1, x = vx, y = vy, press_x = ux, press_y = uy})
+	preview:onDragEnd({button = 1, x = vx, y = vy})
+	step(manager, 0.1)
+	t:aeq(preview.height, start_height + 20 + 15, 1, "bottom edge drag heightens the window")
+	t:aeq(preview.width, start_width + 30 - 25, 1, "bottom edge drag keeps the width")
+	t:aeq(preview.x, right - (start_width + 30 - 25), 1, "bottom edge drag does not move the window horizontally")
+	t:aeq(preview.y, start_y + 30, 1, "bottom edge resize keeps the position")
+
+	-- The right button does not grab the window.
+	t:eq(preview:onMouseDown({button = 2, x = cx, y = cy}), nil, "right button ignores the window")
 end
 
 ---@param t testing.T
@@ -516,10 +597,19 @@ function test.mods_modal_syncs_line_and_preview(t)
 	local mods = overlay.mods_panel
 	t:assert(mods ~= nil, "mods panel exists")
 
+	local Localization = require("osu_ui_reborn.Localization")
+	t:eq(Localization():get("General_Cancel"), "Cancel", "the legacy localization files load")
+
 	overlay:showMods()
 	t:eq(mods.open, true)
 	t:eq(overlay.active_modal, mods)
 	t:eq(overlay.modal_blocker.visible, true, "a true modal still blocks the screen behind it")
+	t:eq(overlay.modal_dim.visible, true, "the dim covers the fullscreen behind a modal")
+	t:eq(overlay.modal_description.visible, true, "the description shows at the top-left")
+	t:eq(overlay.modal_description.text:sub(1, 4), "Mods")
+	t:assert(mods.opacity < 1, "the panel fades in")
+	t:assert(overlay.modal_dim.opacity < 1, "the dim fades in with the panel")
+	t:assert(overlay.modal_description.opacity < 1, "the description fades in with the panel")
 
 	t:eq(ui.api.play:getToggle("constant_scroll"), false)
 	mods.checkboxes["constant_scroll"]:onMouseClick({button = 1})
@@ -530,10 +620,127 @@ function test.mods_modal_syncs_line_and_preview(t)
 	slider:setValue(slider.element.value + step_value)
 	t:aeq(ui.api.play:getRate(), 1.05, 0.001)
 
-	overlay:hideModal()
-	t:eq(mods.open, false)
-	t:eq(overlay.modal_blocker.visible, false, "closing the modal lifts the blocker")
+	-- Available rows add mutators and the applied list follows.
+	local mirror = mods.available_rows["Mirror"]
+	t:assert(mirror ~= nil, "Mirror is offered")
+	mirror:onMouseClick({button = 1})
+	t:eq(ui.api.play:getMutatorCount(), 1, "available row adds the mutator")
+	t:eq(mods.selected_rows[1].mutator, ui.api.play:getMutators()[1], "applied list shows it")
+
+	mods.available_rows["Shift"]:onMouseClick({button = 1})
+	t:eq(ui.api.play:getMutatorCount(), 2)
+	local row = mods.selected_rows[2]
+	local increase
+	for _, child in ipairs(row.children) do
+		if child.direction == 1 then increase = child end
+	end
+	t:assert(increase ~= nil, "Shift has a value stepper")
+	increase:onMouseClick({button = 1})
+	t:eq(ui.api.play:getMutators()[2].value, 2, "stepper changes the value")
+
+	mods.selected_rows[2]:onMouseDown({button = 2})
+	t:eq(ui.api.play:getMutatorCount(), 1, "right-click removes the mutator")
+
+	mods.selected_rows[1]:onMouseClick({button = 1})
+	t:eq(ui.api.play:getMutatorPosition(), 1, "left-click moves the insertion point")
+
 	t:assert(select.bottom_bar.mods_line.text:sub(1, 4) == "1.05", "mods line shows the new rate: " .. select.bottom_bar.mods_line.text)
+
+	mods:onKeyDown({key = "1"})
+	t:eq(ui.api.play:getMutatorCount(), 0, "1 resets all mods")
+	t:aeq(ui.api.play:getRate(), 1, 0.01, "and returns the rate to 1x")
+
+	step(manager, 0.5)
+	t:eq(mods.opacity, 1, "the panel finished fading in")
+	t:eq(overlay.modal_dim.opacity, 1, "the dim finished fading in with the panel")
+	t:eq(overlay.modal_description.opacity, 1, "the description finished fading in with the panel")
+
+	mods:onKeyDown({key = "2"})
+	t:eq(mods.open, false, "2 cancels")
+	t:eq(overlay.modal_blocker.visible, false, "closing the modal lifts the blocker")
+	step(manager, 0.3)
+	t:eq(overlay.modal_dim.visible, false, "closing the modal lifts the fullscreen dim")
+	t:eq(mods.visible, false, "the panel faded out")
+end
+
+---@param t testing.T
+function test.inputs_modal_binds_and_clears(t)
+	local manager, ui, main, select = setup()
+	manager:setScreen(select)
+	step(manager, 0.5)
+	local overlay = ui.transition_overlay
+	local inputs = overlay.inputs_panel
+	t:assert(inputs ~= nil, "inputs panel exists")
+
+	overlay:showInputs()
+	t:eq(inputs.open, true)
+	t:eq(overlay.active_modal, inputs)
+	t:eq(overlay.modal_dim.visible, true, "the dim covers the fullscreen behind the modal")
+	t:eq(inputs.mode, "4key")
+	t:eq(#inputs.columns, 4)
+
+	local function press(key, extra)
+		local event = {key = key, scancode = key, device = "keyboard", device_id = 1}
+		for name, value in pairs(extra or {}) do
+			event[name] = value
+		end
+		inputs:onKeyDown(event)
+	end
+
+	press("d")
+	t:eq(ui.api.input:getBinding("4key", "key1", 1), "d", "a press binds the highlighted cell by scancode")
+	t:eq(inputs.focus_column, 2, "focus advances to the next column")
+	press("f")
+	t:eq(ui.api.input:getBinding("4key", "key2", 1), "f")
+
+	inputs.cells[3]:onMouseClick({button = 1})
+	t:eq(inputs.focus_column, 3, "clicking a cell focuses it")
+	press("j")
+	t:eq(ui.api.input:getBinding("4key", "key3", 1), "j")
+
+	inputs.cells[1]:onMouseDown({button = 2})
+	t:eq(ui.api.input:getBinding("4key", "key1", 1), nil, "right-click clears the cell")
+
+	press("g", {is_repeated = true})
+	t:eq(ui.api.input:getBinding("4key", "key4", 1), nil, "key repeats do not bind")
+	press("h", {control_pressed = true})
+	t:eq(ui.api.input:getBinding("4key", "key4", 1), nil, "key combinations do not bind")
+
+	inputs.close_button:onMouseClick({button = 1})
+	t:eq(inputs.open, false, "the long Back button closes the modal")
+	t:eq(overlay.active_modal, nil)
+	step(manager, 0.3)
+	t:eq(overlay.modal_dim.visible, false, "closing lifts the fullscreen dim")
+
+	overlay:showInputs()
+	inputs:onKeyDown({key = "escape"})
+	t:eq(inputs.open, false, "Escape closes the modal")
+	t:eq(overlay.active_modal, nil)
+end
+
+---@param t testing.T
+function test.settings_layout_button_opens_inputs(t)
+	local manager, ui, main, select = setup()
+	manager:setScreen(select)
+	step(manager, 0.5)
+	local overlay = ui.transition_overlay
+	local settings = overlay.settings_panel
+	local inputs = overlay.inputs_panel
+
+	overlay:showSettings()
+	t:eq(settings.open, true)
+	step(manager, 0.5)
+
+	local button_view
+	for element, view in pairs(settings.element_views) do
+		if element.type == "button" then button_view = view end
+	end
+	t:assert(button_view ~= nil, "the Input section has a button")
+	button_view:onMouseClick({button = 1})
+	t:eq(inputs.open, true, "the button opens the key modal")
+	t:eq(settings.open, false, "the settings panel closes behind it")
+	t:eq(overlay.active_modal, inputs)
+	t:eq(overlay.modal_dim.visible, true, "the dim covers the fullscreen behind the modal")
 end
 
 ---@param t testing.T

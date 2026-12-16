@@ -74,7 +74,8 @@ local SCREEN_CLASSES = {
 -- fallback for anything missed here.
 local COMMON_SPRITES = {
 	"pixel", "loading", "back-button-layer", "menu-back-arrow", "dropdown-arrow",
-	"menu-checkbox-on", "menu-checkbox-off",
+	"menu-checkbox-on", "menu-checkbox-off", "inputs-arrow",
+	"button-left", "button-middle", "button-right",
 	"volume-circle-bg", "volume-circle-bg-max", "volume-background-gradient",
 }
 

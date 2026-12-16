@@ -146,6 +146,8 @@ function test.cheat_only_scroll_and_offset_controls_follow_cheats(t)
 	local sections = SettingsSections.build(api)
 	t:eq(findElement(sections, "Tempo factor"), nil)
 	t:eq(findElement(sections, "Input offset:"), nil)
+	-- The key bindings button is not a cheat control: it is always there.
+	t:assert(findElement(sections, "Layout:"), "key bindings button without cheats")
 
 	api.settings:setBoolean(Settings.keys.misc.enable_cheats, true)
 	sections = SettingsSections.build(api)
@@ -217,9 +219,13 @@ function test.no_unbound_settings_remain(t)
 			t:assert(#group.elements > 0, section.name .. "/" .. group.name .. " is empty")
 			for _, element in ipairs(group.elements) do
 				labels[element.label] = true
-				t:assert(element.get ~= nil and element.set ~= nil, element.label .. " is not bound")
-				t:assert(element.type == "checkbox" or element.type == "slider" or element.type == "dropdown",
-					element.label .. " has an unsupported type")
+				if element.type == "button" then
+					t:assert(element.action ~= nil, element.label .. " has no action")
+				else
+					t:assert(element.get ~= nil and element.set ~= nil, element.label .. " is not bound")
+					t:assert(element.type == "checkbox" or element.type == "slider" or element.type == "dropdown",
+						element.label .. " has an unsupported type")
+				end
 			end
 		end
 	end

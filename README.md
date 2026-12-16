@@ -37,6 +37,16 @@ This initial package contains:
   sliders and dropdowns. Only settings that are saved and applied are shown. It is an overlay, not a
   modal: it covers only the left ~40% of the screen, so the rest of the screen stays clickable and
   keyboard shortcuts still work while it is open (only typing, Backspace and Escape go to its search).
+  Its Input section's Layout button opens the gameplay key binding modal (see below);
+- the legacy mods modal, ported to `api.play`: categorised available/applied mutator lists (click to
+  add, insertion point marked in the applied list, value steppers, right-click to remove), the music
+  speed slider, constant scroll speed and taps only toggles, and the long numbered option buttons
+  (1 Reset All Mods, also back to 1x; 2 Cancel). Like the legacy modal it sits on a fullscreen dim
+  under its description header;
+- the legacy key binding modal, ported to `api.input`: the selected chart's columns as a key diagram;
+  press a key to bind the highlighted column (focus advances), click a cell to focus it, right-click
+  a key to clear it, Escape or the long Back button goes back. Modal texts come from the legacy
+  localization files in `resources/localization/` (only English is loaded for now);
 - osu!stable's volume dials (master, effect and music) in the bottom-right corner, over every screen.
   They appear only after Alt+wheel (changes the active volume by 5%, or 1 dB steps when the volume
   scale is logarithmic) or a volume change in the settings, and hide again after a second. While they
@@ -55,8 +65,7 @@ This initial package contains:
 
 It talks to the game only through `ui.api` (see `rizu/api/`).
 
-Song select is not finished: the Mode button does nothing yet (the Mods button opens a small
-panel with the play toggles and rate). The ranking screen
+Song select is not finished: the Mode button does nothing yet. The ranking screen
 plays osu!stable's entrance in (judge cascade, scrambling score, grade pop and flash) on
 every entry, keeps the ranking dialog's background sprites on its scrollable second page
 (wheel or drag; the dialog's info is not there yet) and has no mod icons.
@@ -72,7 +81,7 @@ Run everything from the package root (Linux; uses the host's bundled LÖVE AppIm
 ```
 
 This runs the host's `./test-love` filtered to this package: 27 headless tests in 6 files (`Grade`, `ChartTreeProjection`,
-`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 28 LÖVE tests in 6 files (`Font`, `Spectrum`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
+`SettingsSearch`, `SettingsSections`, `SkinFiles`, `Volume`) and 30 LÖVE tests in 6 files (`Font`, `Spectrum`, `Result`, `Transitions`, `Resources`, `MainScreen`). The host
 runners blacklist `userdata`, so the script stages copies of the test files in a temporary `osu_reborn_stage/` directory at
 the Rizu root and symlinks the package there so `osu_ui_reborn.*` requires resolve; both are removed when the run finishes.
 Memory is capped at 2 GB, and the script exits non-zero if either suite reports failures or runs zero tests. Other installed

@@ -5,12 +5,14 @@ local PackageConfig = require("osu_ui_reborn.Config")
 local SkinFiles = require("osu_ui_reborn.SkinFiles")
 
 ---@class osu_ui_reborn.SettingsSections.Element
----@field type "checkbox"|"slider"|"dropdown"
+---@field type "checkbox"|"slider"|"dropdown"|"button"
 ---@field label string
 ---@field tooltip string? Lines break only at "\n".
----@field value any Current value, initialised from get() and written through set().
+---@field value any Current value, initialised from get() and written through set(). Unused by buttons.
 ---@field get (fun(): any)? Reads the real value of the setting.
 ---@field set (fun(value: any))? Writes the real value of the setting.
+---@field button string? Button text of a button element.
+---@field action fun()? Runs when a button element is clicked.
 ---@field min number? Slider range.
 ---@field max number?
 ---@field step number?
@@ -41,8 +43,9 @@ end
 
 ---@param api rizu.api.GameApi
 ---@param config osu_ui_reborn.Config?
+---@param on_open_bindings fun()? Opens the gameplay key binding modal from the Input section's button.
 ---@return osu_ui_reborn.SettingsSections.Section[]
-local function build(api, config)
+local function build(api, config, on_open_bindings)
 	local settings = api.settings
 	local audio_keys = Settings.keys.audio
 	local gameplay_keys = Settings.keys.gameplay
@@ -222,6 +225,11 @@ local function build(api, config)
 		input_offset_elements[#input_offset_elements + 1] =
 			boundSlider("Input offset:", gameplay_keys.offset_input, ms)
 	end
+	-- The layout button opens the key binding modal, as in the legacy panel.
+	local layout_elements = {{
+		type = "button", label = "Layout:", button = "Key bindings",
+		action = on_open_bindings or function() end, value = nil,
+	}}
 
 	-- Bound values are re-read from the settings on every build and on every show of the panel
 	-- (see SettingsOverlay:refreshBound).
@@ -249,16 +257,16 @@ local function build(api, config)
 			}},
 		}},
 	}
+	local input_groups = {{name = "Layout", elements = layout_elements}}
 	if #input_offset_elements > 0 then
-		sections[#sections + 1] = {name = "Input", icon = "\u{f11b}", groups = {
-			{name = "Offset adjustment", elements = input_offset_elements},
-		}}
+		input_groups[#input_groups + 1] = {name = "Offset adjustment", elements = input_offset_elements}
 	end
+	sections[#sections + 1] = {name = "Input", icon = "\u{f11b}", groups = input_groups}
 	return sections
 end
 
 ---@class osu_ui_reborn.SettingsSections
----@field build fun(api: rizu.api.GameApi, config: osu_ui_reborn.Config?): osu_ui_reborn.SettingsSections.Section[]
+---@field build fun(api: rizu.api.GameApi, config: osu_ui_reborn.Config?, on_open_bindings: fun()?): osu_ui_reborn.SettingsSections.Section[]
 local SettingsSections = {build = build}
 
 return SettingsSections

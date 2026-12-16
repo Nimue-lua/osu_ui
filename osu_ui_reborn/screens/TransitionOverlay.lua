@@ -2,6 +2,8 @@ local Screen = require("gui.Screen")
 local View = require("gui.View")
 local Painter = require("gui.Painter")
 
+local InputsOverlay = require("osu_ui_reborn.views.InputsOverlay")
+local Localization = require("osu_ui_reborn.Localization")
 local Label = require("osu_ui_reborn.views.Label")
 local ModsOverlay = require("osu_ui_reborn.views.ModsOverlay")
 local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
@@ -57,9 +59,12 @@ end
 ---@operator call: osu_ui_reborn.screens.TransitionOverlay
 ---@field panel_root gui.View Hosts the shared panels, below the fade, blocker and spinner.
 ---@field modal_blocker osu_ui_reborn.views.MouseBlocker Blocks the screen behind the active modal only.
+---@field modal_dim osu_ui_reborn.views.Rectangle Fullscreen dim behind the active modal.
+---@field modal_description osu_ui_reborn.views.Label The active modal's description, at the top-left of the screen like the legacy modal title.
 ---@field active_modal gui.View?
 ---@field settings_panel osu_ui_reborn.views.SettingsOverlay? A non-modal overlay: no blocker or focus scope, so the exposed screen stays interactive.
 ---@field mods_panel osu_ui_reborn.views.ModsOverlay?
+---@field inputs_panel osu_ui_reborn.views.InputsOverlay?
 ---@field notification_toast osu_ui_reborn.views.Label
 ---@field notification_age number?
 ---@field volume_overlay osu_ui_reborn.views.VolumeOverlay?
@@ -109,12 +114,24 @@ function TransitionOverlay:new(api, config, ui)
 	self.panel_root = self.root:add(View()):anchorFill(0, 0, 0, 0)
 	self.modal_blocker = self.panel_root:add(MouseBlocker()):anchorFill(0, 0, 0, 0)
 	self.modal_blocker:setVisible(false)
+	-- The legacy modal dim: fullscreen, behind the modal's own controls.
+	self.modal_dim = self.panel_root:add(Rectangle({0, 0, 0, 0.784})):anchorFill(0, 0, 0, 0)
+	self.modal_dim:setVisible(false)
 	if api then
-		self.settings_panel = self.panel_root:add(SettingsOverlay(api, config)):setVisible(false)
-		self.mods_panel = self.panel_root:add(ModsOverlay(api.play)):setVisible(false)
+		local localization = Localization()
+		self.settings_panel = self.panel_root:add(SettingsOverlay(api, config, function()
+			self:showInputs()
+		end)):setVisible(false)
+		self.mods_panel = self.panel_root:add(ModsOverlay(api.play, localization)):setVisible(false)
+		self.inputs_panel = self.panel_root:add(InputsOverlay(api.input, localization)):setVisible(false)
 		self.settings_panel.on_close_requested = function() self:hideSettings() end
 		self.mods_panel.on_close_requested = function() self:hideModal() end
+		self.inputs_panel.on_close_requested = function() self:hideModal() end
 	end
+	-- Above the panels, as the legacy modal title sits above its container.
+	local description_font = Resources.getFont(33, "light")
+	self.modal_description = self.panel_root:add(Label(description_font, "", {1, 1, 1, 1}, "left"))
+	self.modal_description:setPosition(9, 2):setVisible(false)
 
 	-- Passive toasts for posted notifications, errors included. Never takes
 	-- focus or input.
@@ -174,6 +191,18 @@ function TransitionOverlay:showModal(view)
 	view:setVisible(true)
 	if view.show then view:show() end
 	self.modal_blocker:setVisible(true)
+	self.modal_dim:clearTransforms():setVisible(true):setOpacity(0):fadeIn(0.5, "OutQuad")
+	local description = (view --[[@as any]]).description_text
+	if description then
+		local font = self.modal_description.font
+		local width = self.panel_root.width - 18
+		local lines = #font:getWrap(description, width)
+		self.modal_description:setText(description)
+			:setSize(width, lines * font:getHeight())
+			:clearTransforms():setVisible(true):setOpacity(0):fadeIn(0.5, "OutQuad")
+	else
+		self.modal_description:setVisible(false)
+	end
 	love.keyboard.setTextInput(true)
 	love.keyboard.setKeyRepeat(true)
 	local inputs = self.inputs
@@ -194,6 +223,18 @@ function TransitionOverlay:hideModal()
 	self.active_modal = nil
 	if view.hide then view:hide() end
 	self.modal_blocker:setVisible(false)
+	self.modal_dim:transformTo("opacity", 0, 0.2, "OutQuad", function()
+		if not self.active_modal then
+			self.modal_dim:setVisible(false)
+		end
+	end)
+	if self.modal_description.visible then
+		self.modal_description:transformTo("opacity", 0, 0.2, "OutQuad", function()
+			if not self.active_modal then
+				self.modal_description:setVisible(false)
+			end
+		end)
+	end
 	local inputs = self.inputs
 	if inputs then
 		if self.modal_scoped then
@@ -280,6 +321,12 @@ end
 function TransitionOverlay:showMods()
 	if not self.mods_panel then return false end
 	return self:showModal(self.mods_panel)
+end
+
+---@return boolean
+function TransitionOverlay:showInputs()
+	if not self.inputs_panel then return false end
+	return self:showModal(self.inputs_panel)
 end
 
 ---@param notification rizu.api.Notification

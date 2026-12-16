@@ -9,6 +9,7 @@ local BackButton = require("osu_ui_reborn.views.BackButton")
 local Label = require("osu_ui_reborn.views.Label")
 local MouseBlocker = require("osu_ui_reborn.views.MouseBlocker")
 local Rectangle = require("osu_ui_reborn.views.Rectangle")
+local OptionButton = require("osu_ui_reborn.views.settings.OptionButton")
 local OptionCheckbox = require("osu_ui_reborn.views.settings.OptionCheckbox")
 local OptionDropdown = require("osu_ui_reborn.views.settings.OptionDropdown")
 local OptionSlider = require("osu_ui_reborn.views.settings.OptionSlider")
@@ -55,6 +56,7 @@ local ELEMENT_VIEWS = {
 	checkbox = OptionCheckbox,
 	slider = OptionSlider,
 	dropdown = OptionDropdown,
+	button = OptionButton,
 }
 
 ---osu!'s options panel: section tabs on the left, the searchable list of options on the right.
@@ -93,10 +95,11 @@ local SettingsOverlay = View + {}
 
 ---@param api rizu.api.GameApi
 ---@param config osu_ui_reborn.Config
-function SettingsOverlay:new(api, config)
+---@param on_open_bindings fun()? Opens the gameplay key binding modal.
+function SettingsOverlay:new(api, config, on_open_bindings)
 	View.new(self)
 	self.api = api
-	self.sections = SettingsSections.build(api, config)
+	self.sections = SettingsSections.build(api, config, on_open_bindings)
 	self:anchorFixed(0, 0, WIDTH, 0):fillHeight(0, 0)
 	self:setOpacity(0)
 	self:setEnabled(false)

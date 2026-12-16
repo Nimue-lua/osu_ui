@@ -3,6 +3,7 @@ local Screen = require("gui.Screen")
 local Painter = require("gui.Painter")
 local View = require("gui.View")
 local ChartviewFormatter = require("ui.formatters.ChartviewFormatter")
+local BgaPreview = require("ui.views.BgaPreview")
 
 local BottomBar = require("osu_ui_reborn.views.BottomBar")
 local ChartPreview = require("osu_ui_reborn.views.ChartPreview")
@@ -50,6 +51,7 @@ local SCROLL_TRACK_HEIGHT = 561
 ---@field bottom gui.View The bottom bar; slides on entry and exit.
 ---@field bottom_bar osu_ui_reborn.views.BottomBar
 ---@field background osu_ui_reborn.views.SelectBackground
+---@field background_video ui.views.BgaPreview
 ---@field chart_preview osu_ui_reborn.views.ChartPreview
 ---@field dim osu_ui_reborn.views.Rectangle
 ---@field dim_alpha number
@@ -72,9 +74,10 @@ function SongSelect:new(ui)
 	self.unsubscribers = {}
 
 	self.background = self.root:add(SelectBackground(api.media)):anchorFill(0, 0, 0, 0)
-	-- The Chart's video and notes preview, stretched over the background
-	-- image; the dim above it darkens all three together.
-	self.chart_preview = self.root:add(ChartPreview(api.media)):anchorFill(0, 0, 0, 0)
+	-- The Chart's video, fullscreen over the background image. The dim above
+	-- darkens the image and the video together; the notes preview window
+	-- added below sits above it undimmed.
+	self.background_video = self.root:add(BgaPreview(api.media)):anchorFill(0, 0, 0, 0)
 	self.dim = self.root:add(Rectangle({0, 0, 0, 0}))
 	self.dim:anchorFill(0, 0, 0, 0)
 
@@ -113,6 +116,12 @@ function SongSelect:new(ui)
 	-- Child of the logo, so the ring rides its slide and hover scale.
 	logo:add(Spectrum(api.media, logo_width * 0.47)):setAlignment(0.5, 0.5)
 	self.logo = logo
+
+	-- The Chart's notes preview in a small floating window above the dim
+	-- and the panels, so it stays draggable over them: drag its interior to
+	-- move it, an edge or corner to resize it. The video is not in here; it
+	-- stays in the fullscreen background above.
+	self.chart_preview = self.root:add(ChartPreview(api.media)):anchorFixed(452, 176, 320, 240)
 
 	-- Additive white, as osu!stable's whiteOverlay; the renderer resets the blend mode per view.
 	self.flash = self.root:add(View())
