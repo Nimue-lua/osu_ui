@@ -60,10 +60,12 @@ function SkinFiles.limitDimensions(width, height, limit)
 end
 
 ---The UI values of a skin.ini: the score digit prefix (backslash paths become
----relative paths) and the menu glow colour, nil when it does not parse.
+---relative paths), the menu glow colour (nil when it does not parse) and the
+---animation framerate (-1 when unset, as osu!stable's SkinOsu defaults it).
 ---@param data rizu.skin.OsuSkinIni.Data
 ---@return string
 ---@return number[]?
+---@return number
 function SkinFiles.iniSettings(data)
 	local prefix = data.Fonts.ScorePrefix
 	if prefix then
@@ -91,7 +93,8 @@ function SkinFiles.iniSettings(data)
 			end
 		end
 	end
-	return prefix, glow
+	local framerate = tonumber(data.General.AnimationFramerate) or -1
+	return prefix, glow, framerate
 end
 
 ---Shortens a label to at most `max_bytes` bytes with a trailing "..", never

@@ -33,6 +33,7 @@ local SLOW_SPRITE_MS = 10
 ---@field skin_path string Selected osu! skin folder, "" for the builtin skin.
 ---@field score_prefix string ScoreFont glyph prefix from the skin's skin.ini.
 ---@field menu_glow number[] Spectrum colour from the skin's skin.ini.
+---@field animation_framerate number AnimationFramerate from the skin's skin.ini, -1 when unset.
 ---@field diagnostics osu_ui_reborn.Resources.Diagnostics?
 ---@field generation integer Bumped on every load(), so cached sprites can tell stale ones apart.
 local Resources = {}
@@ -48,6 +49,7 @@ Resources.mount_path = ""
 Resources.skin_path = ""
 Resources.score_prefix = "score"
 Resources.menu_glow = {DEFAULT_MENU_GLOW[1], DEFAULT_MENU_GLOW[2], DEFAULT_MENU_GLOW[3]}
+Resources.animation_framerate = -1
 Resources.generation = 0
 
 ---@class osu_ui_reborn.Resources.BuiltinFile
@@ -206,6 +208,45 @@ local function loadSprite(name)
 	return sprite
 end
 
+---The named sprite, or nil when neither the skin nor the builtin set has it.
+---Unlike `Resources.sprites[name]`, a missing sprite is not an error: probing
+---for optional skin sprites (animation frames) uses this.
+---@param name string
+---@return gui.AtlasImage?
+function Resources.getSprite(name)
+	local sprite = rawget(Resources.sprites, name)
+	if sprite then return sprite end
+	sprite = loadSprite(name)
+	if sprite then
+		rawset(Resources.sprites, name, sprite)
+	end
+	return sprite
+end
+
+---An animation's frames, as osu!stable's TextureManager.LoadAll: the numbered
+---frames name-0, name-1, ... while consecutive frames exist, else the single
+---name sprite. Empty when the skin has neither.
+---@param name string
+---@return gui.AtlasImage[]
+function Resources.loadAnimation(name)
+	local frames = {} ---@type gui.AtlasImage[]
+	local frame = Resources.getSprite(name .. "-0")
+	if frame then
+		local index = 0
+		while frame do
+			frames[#frames + 1] = frame
+			index = index + 1
+			frame = Resources.getSprite(("%s-%d"):format(name, index))
+		end
+		return frames
+	end
+	local single = Resources.getSprite(name)
+	if single then
+		frames[1] = single
+	end
+	return frames
+end
+
 ---Decodes the named sprites now, so a screen's first frame never stalls on
 ---them. Lazy loading alone still freezes when a sprite first appears during
 ---draw (the legacy plugin decoded every view's images at construction):
@@ -273,6 +314,7 @@ function Resources.load(mount_path, skin_path)
 	---@type love.Image?
 	local skin_background
 	skin_files = nil
+	Resources.animation_framerate = -1
 	if Resources.skin_path ~= "" then
 		local info = love.filesystem.getInfo(Resources.skin_path)
 		if not info or info.type ~= "directory" then
@@ -288,9 +330,10 @@ function Resources.load(mount_path, skin_path)
 				if content then
 					local ok, data = pcall(OsuSkinIni.parse, content)
 					if ok then
-						local prefix, glow = SkinFiles.iniSettings(data)
+						local prefix, glow, framerate = SkinFiles.iniSettings(data)
 						Resources.score_prefix = prefix
 						if glow then Resources.menu_glow = glow end
+						Resources.animation_framerate = framerate
 					end
 				end
 			end
@@ -438,6 +481,7 @@ function Resources.unload()
 	Resources.skin_path = ""
 	Resources.score_prefix = "score"
 	Resources.menu_glow = {DEFAULT_MENU_GLOW[1], DEFAULT_MENU_GLOW[2], DEFAULT_MENU_GLOW[3]}
+	Resources.animation_framerate = -1
 	builtin_files = nil
 	skin_files = nil
 	lazy_sprites = {}

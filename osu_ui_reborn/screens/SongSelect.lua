@@ -13,8 +13,6 @@ local Rectangle = require("osu_ui_reborn.views.Rectangle")
 local ScoreList = require("osu_ui_reborn.views.ScoreList")
 local SelectBackground = require("osu_ui_reborn.views.SelectBackground")
 local ScrollBar = require("osu_ui_reborn.views.ScrollBar")
-local SelectLogo = require("osu_ui_reborn.views.SelectLogo")
-local Spectrum = require("osu_ui_reborn.views.Spectrum")
 local TopBar = require("osu_ui_reborn.views.TopBar")
 local Resources = require("osu_ui_reborn.Resources")
 
@@ -85,14 +83,7 @@ function SongSelect:new(ui)
 	self.dim:anchorFill(0, 0, 0, 0)
 
 	self:createCenter()
-	self.bottom_bar = self.root:add(BottomBar(ui, {
-		on_back = function() self:back() end,
-		on_mods = function() self.ui.transition_overlay:showMods() end,
-		on_random = function() self:random() end,
-		on_options = function() self.ui.transition_overlay:showSettings() end,
-	}))
-	self.bottom = self.bottom_bar
-	self.top_bar = self.root:add(TopBar(api, {
+	self.top_bar = TopBar(api, {
 		on_sort = function(value)
 			self.chart_tree:fadeOut()
 			api.charts:setSort(value)
@@ -106,19 +97,26 @@ function SongSelect:new(ui)
 			self.chart_tree:fadeOut()
 			api.charts:selectCollection(value)
 		end,
-	}, self.localization))
+	}, self.localization)
+	-- The header backdrop sits under the bottom bar, the header combos over
+	-- it, as osu!stable's depths have them (see TopBar).
+	self.root:add(self.top_bar.background)
+	self.bottom_bar = self.root:add(BottomBar(ui, {
+		on_back = function() self:back() end,
+		on_mods = function() self.ui.transition_overlay:showMods() end,
+		on_random = function() self:random() end,
+		on_options = function() self.ui.transition_overlay:showSettings() end,
+		on_play = function() self:play() end,
+	}))
+	self.bottom = self.bottom_bar
+	self.root:add(self.top_bar)
 	self.top = self.top_bar
 	self.search = api.charts:getSearch()
 	self.top_bar:setSearchText(self.search)
 
-	-- Over everything: the logo sits on top of the bottom bar.
-	local logo = self.root:add(SelectLogo(function() self:play() end, function() return ui:getBeat() end))
-	local logo_width, logo_height = Resources.sprites.logo:getDimensions()
-	-- Centered 64 from the right and 49 from the bottom edge.
-	logo:setAlignment(1, 1):addPosition(logo_width / 2 - 64, logo_height / 2 - 49)
-	-- Child of the logo, so the ring rides its slide and hover scale.
-	logo:add(Spectrum(api.media, logo_width * 0.47)):setAlignment(0.5, 0.5)
-	self.logo = logo
+	-- The logo is a bottom-bar child (under the card and footer buttons), so
+	-- it slides in with the bar instead of moving on its own.
+	self.logo = self.bottom_bar.logo
 
 	-- The Chart's notes preview in a small floating window above the dim
 	-- and the panels, so it stays draggable over them: drag its interior to
@@ -212,8 +210,8 @@ function SongSelect:enter()
 	-- vertically, the tree from the right and the score list from the left, all over 0.7 s.
 	self.root:setOpacity(0):fadeIn(ENTER_TIME, "OutCubic")
 	self.top:setOffset(0, -SLIDE_DISTANCE):moveTo(0, 0, ENTER_TIME, "OutCubic")
+	self.top_bar.background:setOffset(0, -SLIDE_DISTANCE):moveTo(0, 0, ENTER_TIME, "OutCubic")
 	self.bottom:setOffset(0, SLIDE_DISTANCE):moveTo(0, 0, ENTER_TIME, "OutCubic")
-	self.logo:setOffset(0, SLIDE_DISTANCE):moveTo(0, 0, ENTER_TIME, "OutCubic")
 	self.chart_tree:setOffset(TREE_SLIDE_DISTANCE, 0):moveTo(0, 0, ENTER_TIME, "OutCubic")
 	self.score_list:setOffset(-SCORE_SLIDE_DISTANCE, 0):moveTo(0, 0, ENTER_TIME, "OutCubic")
 	self.score_list:restartAnimation()
@@ -229,8 +227,8 @@ function SongSelect:exit()
 	-- alpha-tied transitOut did. The manager keeps this screen visible until the fade ends.
 	self.root:fadeOut(EXIT_TIME, "InQuad")
 	self.top:moveTo(0, -SLIDE_DISTANCE, EXIT_TIME, "InQuad")
+	self.top_bar.background:moveTo(0, -SLIDE_DISTANCE, EXIT_TIME, "InQuad")
 	self.bottom:moveTo(0, SLIDE_DISTANCE, EXIT_TIME, "InQuad")
-	self.logo:moveTo(0, SLIDE_DISTANCE, EXIT_TIME, "InQuad")
 	self.chart_tree:moveTo(TREE_SLIDE_DISTANCE, 0, EXIT_TIME, "InQuad")
 	self.score_list:moveTo(-SCORE_SLIDE_DISTANCE, 0, EXIT_TIME, "InQuad")
 	return true

@@ -46,19 +46,22 @@ function test.ini_settings_parse_prefix_and_glow(t)
 	local data = OsuSkinIni.parse([[
 [General]
 Name: Test
+AnimationFramerate: 30
 [Colours]
 MenuGlow: 145, 191, 255
 [Fonts]
 ScorePrefix: Fonts\digits
 ]])
-	local prefix, glow = SkinFiles.iniSettings(data)
+	local prefix, glow, framerate = SkinFiles.iniSettings(data)
 	t:eq(prefix, "Fonts/digits")
 	t:tdeq(glow, {145 / 255, 191 / 255, 1})
+	t:eq(framerate, 30)
 
 	local bare = OsuSkinIni.parse("[General]\nName: Bare\n")
-	prefix, glow = SkinFiles.iniSettings(bare)
+	prefix, glow, framerate = SkinFiles.iniSettings(bare)
 	t:eq(prefix, "score")
 	t:eq(glow, nil)
+	t:eq(framerate, -1)
 
 	local bad_glow = OsuSkinIni.parse("[Colours]\nMenuGlow: soon\n")
 	local _, glow2 = SkinFiles.iniSettings(bad_glow)
@@ -66,6 +69,9 @@ ScorePrefix: Fonts\digits
 	local oversized_glow = OsuSkinIni.parse("[Colours]\nMenuGlow: 300,0,0\n")
 	local _, glow3 = SkinFiles.iniSettings(oversized_glow)
 	t:eq(glow3, nil)
+	local bad_framerate = OsuSkinIni.parse("[General]\nAnimationFramerate: soon\n")
+	local _, _, framerate2 = SkinFiles.iniSettings(bad_framerate)
+	t:eq(framerate2, -1)
 end
 
 function test.shorten_never_splits_utf8(t)

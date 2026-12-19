@@ -169,7 +169,8 @@ function SettingsOverlay:new(api, config, on_open_bindings, localization)
 		self.tabs[section] = self.tab_column:add(SettingsTab(section.icon, function() self:scrollToSection(section) end))
 	end
 
-	self.inner:add(BackButton(Resources.getFont(20), function() self:requestClose() end)):setAlignment(0, 1)
+	-- Not skinnable, like osu!stable's options back button.
+	self.inner:add(BackButton(Resources.getFont(20), function() self:requestClose() end, false)):setAlignment(0, 1)
 	-- Outside the clip: the tooltip may reach past the panel.
 	self.tooltip = self:add(SettingsTooltip())
 

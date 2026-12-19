@@ -234,12 +234,23 @@ function PlayerInfo:draw()
 		Resources.sprites["user-border"]:draw(0, 0)
 	end
 
+	-- Rank and mode icon under the name and stats, as osu!stable's user-card
+	-- depths have them (rank/mode below name/info).
+	if self.has_stats and self.rank_text ~= "" then
+		Painter.setColorTable(self.rank_colour)
+		self.rank_font:printf(self.rank_text, 0, RANK_Y, RANK_RIGHT, "right")
+	end
+
 	local avatar = self.online:getAvatar(self.online:getAvatarUrl())
 	if avatar then
 		local w, h = avatar:getDimensions()
 		Painter.setColorRgb(1, 1, 1)
 		love.graphics.draw(avatar, AVATAR_X, AVATAR_X, 0, AVATAR_SIZE / w, AVATAR_SIZE / h)
 	end
+
+	local mode = Resources.sprites["mode-mania-small-for-charts"]
+	Painter.setColorRgb(1, 1, 1, MODE_ALPHA)
+	mode:draw(WIDTH - MODE_MARGIN - mode:getWidth(), MODE_MARGIN)
 
 	Painter.setColorRgb(1, 1, 1)
 	self.font:print(self.username, NAME_X, NAME_Y)
@@ -258,16 +269,7 @@ function PlayerInfo:draw()
 		Painter.setColorTable(LEVEL_COLOUR)
 		bar:draw(LEVEL_BAR_X, LEVEL_BAR_Y)
 		Painter.restoreScissor(px, py, pw, ph)
-
-		if self.rank_text ~= "" then
-			Painter.setColorTable(self.rank_colour)
-			self.rank_font:printf(self.rank_text, 0, RANK_Y, RANK_RIGHT, "right")
-		end
 	end
-
-	local mode = Resources.sprites["mode-mania-small-for-charts"]
-	Painter.setColorRgb(1, 1, 1, MODE_ALPHA)
-	mode:draw(WIDTH - MODE_MARGIN - mode:getWidth(), MODE_MARGIN)
 end
 
 return PlayerInfo

@@ -29,6 +29,7 @@ local HIDDEN_SORTS = {id = true, ["set modtime"] = true}
 ---keeping the controls in step with the game is this view's.
 ---@class osu_ui_reborn.views.TopBar : gui.View
 ---@operator call: osu_ui_reborn.views.TopBar
+---@field background gui.View The header backdrop layer: songselect-top, the Chart header, search, sort/group labels, tabs and the forum icon. The screen adds it below the bottom bar, as osu!stable draws those sprites (depths 0.7-0.87, forum 0.95) under the footer's 0.95/0.96; this view itself holds the combos (stable depth 0.98+), which draw over the footer.
 ---@field api rizu.api.GameApi
 ---@field callbacks osu_ui_reborn.views.TopBar.Callbacks
 ---@field localization osu_ui_reborn.Localization
@@ -78,16 +79,37 @@ function TopBar:new(api, callbacks, localization)
 	}
 	self:anchorFixed(0, 0, 0, TOP_HEIGHT):fillWidth(0, 0)
 
-	self:add(Image(Resources.sprites["songselect-top"], "fit")):anchorFill(0, 0, 0, 0)
-	self:add(MouseBlocker()):anchorFixed(0, 0, 0, TOP_BLOCK_HEIGHT):fillWidth(0, 0)
+	-- The backdrop layer, in osu!stable's depth order: songselect-top (0.7),
+	-- Chart header (0.79), search (0.81), sort/group labels (0.86), tabs (0.87),
+	-- forum icon (0.95). The screen adds it under the bottom bar; the combos
+	-- below stay on this view, which the screen adds over the footer (0.98+).
+	self.background = View()
+	self.background:anchorFixed(0, 0, 0, TOP_HEIGHT):fillWidth(0, 0)
+	local background = self.background
 
-	self.header = self:add(ChartInfoHeader(self.localization))
+	background:add(Image(Resources.sprites["songselect-top"], "fit")):anchorFill(0, 0, 0, 0)
+	background:add(MouseBlocker()):anchorFixed(0, 0, 0, TOP_BLOCK_HEIGHT):fillWidth(0, 0)
+
+	self.header = background:add(ChartInfoHeader(self.localization))
 	self.header:anchorFixed(0, 0, 500, 100)
+
+	local search_bar = background:add(SearchBar(self.localization))
+	search_bar:anchorFixed(0, 82, 364, 35):setAlignmentX(1)
+	self.search_bar = search_bar
+
+	local label_font = Resources.getFont(29, "light")
+	local sort_label = t("SongSelection_Sort")
+	local sort_combo_right = 16
+	local sort_label_right = sort_combo_right + 191 + 7
+	background:add(Label(label_font, sort_label, {0.68, 0.82, 0.54, 1}, "right")):setAlignment(1, 0):addPosition(-sort_label_right, 24)
+	local group_combo_right = sort_label_right + label_font:getWidth(sort_label) + 18
+	local group_label_right = group_combo_right + 191 + 6
+	background:add(Label(label_font, t("SongSelection_Group"), {0.57, 0.76, 0.9, 1}, "right")):setAlignment(1, 0):addPosition(-group_label_right, 24)
 
 	-- Tabs: the right-most one is the first and overlaps the ones to its left.
 	-- They have their own layer so the active tab can come forward without
 	-- covering the combo lists.
-	self.tab_layer = self:add(View())
+	self.tab_layer = background:add(View())
 	self.tab_layer:anchorFill(0, 0, 0, 0)
 	self.tabs = {}
 	for i, definition in ipairs(self.tab_definitions) do
@@ -99,11 +121,7 @@ function TopBar:new(api, callbacks, localization)
 		self.tab_layer:add(self.tabs[i])
 	end
 
-	local search_bar = self:add(SearchBar(self.localization))
-	search_bar:anchorFixed(0, 82, 364, 35):setAlignmentX(1)
-	self.search_bar = search_bar
-
-	self:add(Image(Resources.sprites["rank-forum"])):setPosition(330, 117)
+	background:add(Image(Resources.sprites["rank-forum"])):setPosition(330, 117)
 
 	-- The combos are added last so their lists open above the other controls.
 	local combo_font = Resources.getFont(17)
@@ -115,15 +133,6 @@ function TopBar:new(api, callbacks, localization)
 		{label = t("SongSelection_Rank_Local"), value = "local"},
 		{label = t("SongSelection_Rank_Top"), value = "online"},
 	}, api.scores:getSource())
-
-	local label_font = Resources.getFont(29, "light")
-	local sort_label = t("SongSelection_Sort")
-	local sort_combo_right = 16
-	local sort_label_right = sort_combo_right + 191 + 7
-	self:add(Label(label_font, sort_label, {0.68, 0.82, 0.54, 1}, "right")):setAlignment(1, 0):addPosition(-sort_label_right, 24)
-	local group_combo_right = sort_label_right + label_font:getWidth(sort_label) + 18
-	local group_label_right = group_combo_right + 191 + 6
-	self:add(Label(label_font, t("SongSelection_Group"), {0.57, 0.76, 0.9, 1}, "right")):setAlignment(1, 0):addPosition(-group_label_right, 24)
 
 	local sort_options = {}
 	for _, name in ipairs(api.charts:getSortNames()) do
