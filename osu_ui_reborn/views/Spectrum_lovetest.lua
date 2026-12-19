@@ -18,6 +18,7 @@ local function setup()
 	local FakeFilesystem = require("fs.FakeFilesystem")
 	local manager = ScreenManager()
 	local ui = {api = FakeGameApi(), screen_manager = manager}
+	ui.api.media.getSpectrum = function() return ui.spectrum end
 	ui.config = PackageConfig(FakeFilesystem(), "config.json")
 	function ui:getBeat() return self.api.media:getBeat() end
 	function ui:ensureScreen(name)
@@ -55,7 +56,7 @@ end
 local function findSpectrum(logo)
 	local Spectrum = require("osu_ui_reborn.views.Spectrum")
 	for _, child in ipairs(logo.children) do
-		if Spectrum * child then return child end
+		if Spectrum * child then return child --[[@as osu_ui_reborn.views.Spectrum]] end
 	end
 end
 
@@ -63,16 +64,15 @@ end
 function test.spectrum_rings_bars_grow_and_decay(t)
 	local manager, ui, main, select = setup()
 	local Spectrum = require("osu_ui_reborn.views.Spectrum")
-	local main_spectrum = findSpectrum(main.logo)
-	local select_spectrum = findSpectrum(select.logo)
-	t:assert(main_spectrum ~= nil, "spectrum ring on the main logo")
-	t:assert(select_spectrum ~= nil, "spectrum ring on the select logo")
+	local main_spectrum = assert(findSpectrum(main.logo), "spectrum ring on the main logo")
+	local select_spectrum = assert(findSpectrum(select.logo), "spectrum ring on the select logo")
 	t:eq(main_spectrum.radius, select_spectrum.radius, "same ring size in logo-local units")
 
 	-- Flat spectrum at 0.5 everywhere: bars jump to 0.5 * velocity * 4.
+	---@type number[]
 	local data = {}
 	for i = 1, 1023 do data[i] = 0.5 end
-	ui.api.media.getSpectrum = function() return data end
+	ui.spectrum = data
 
 	manager:setScreen(main)
 	step(manager, 0.1)
@@ -97,17 +97,49 @@ function test.spectrum_rings_bars_grow_and_decay(t)
 	t:eq(main_spectrum.values[1], 0, "bars fully decayed")
 
 	-- No spectrum at all (nothing playing): stays at zero without error.
-	ui.api.media.getSpectrum = function() return nil end
+	ui.spectrum = nil
 	step(manager, 0.1)
 	t:eq(main_spectrum.values[1], 0, "no spectrum, no bars")
 
 	-- The select logo's ring follows the preview there too.
 	for i = 1, 1023 do data[i] = 0.25 end
-	ui.api.media.getSpectrum = function() return data end
+	ui.spectrum = data
 	manager:setScreen(select)
 	step(manager, 0.1)
 	t:aeq(select_spectrum.values[1], 1, 0.1, "select ring bar length")
 	t:eq(Spectrum * select_spectrum, true)
+end
+
+function test.lazer_rotates_peaks_and_switches_back(t)
+	local manager, ui, main, select = setup()
+	local key = require("osu_ui_reborn.Config").keys.spectrum_mode
+	local ring = assert(findSpectrum(main.logo))
+	---@type number[]
+	local data = {}
+	for i = 1, 200 do data[i] = 0 end
+	data[1] = 1
+	ui.spectrum = data
+	manager:setScreen(main)
+	ui.config:setString(key, "lazer")
+	ring:update(0.025)
+	t:eq(ring.values[1], 0)
+	ring:update(0.025)
+	t:aeq(ring.values[1], 0.4682, 0.0001)
+	t:eq(ring.sprite_batch.batch:getCount(), 5)
+	ring:update(0.05)
+	t:assert(ring.values[196] > ring.values[1] and ring.values[1] > 0)
+	t:eq(ring.sprite_batch.batch:getCount(), 10)
+	step(manager, 0.1)
+	ui.spectrum = nil
+	for _ = 1, 120 do ring:update(1 / 60) end
+	t:eq(ring.sprite_batch.batch:getCount(), 0)
+	manager:setScreen(select)
+	step(manager, 0.1)
+	local other = assert(findSpectrum(select.logo))
+	t:assert(other.lazer)
+	ui.config:setString(key, "stable")
+	step(manager, 0.1)
+	t:eq(other.values[1023], 0)
 end
 
 return test

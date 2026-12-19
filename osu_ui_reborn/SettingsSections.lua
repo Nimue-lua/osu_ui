@@ -169,7 +169,14 @@ local function build(api, config, on_open_bindings, localization)
 		local skin_element = boundDropdown(t("Options_Graphics_UISkin"), skinOptions(), readSkin,
 			function(value) config:setString(PackageConfig.keys.ui_skin, value) end)
 		skin_element.refresh_options = skinOptions
-		graphics_groups[#graphics_groups + 1] = {name = t("Options_TabSkin"), elements = {skin_element}}
+		graphics_groups[#graphics_groups + 1] = {name = t("Options_TabSkin"), elements = {
+			skin_element,
+			boundDropdown(t("Options_Graphics_Visualizer"), {
+					{label = "osu!stable (2016)", value = "stable"},
+					{label = "osu!lazer", value = "lazer"},
+				}, function() return config:getString(PackageConfig.keys.spectrum_mode) end,
+				function(value) config:setString(PackageConfig.keys.spectrum_mode, value) end),
+		}}
 	end
 	-- The language list comes from resources/localization/list.lua, as in the
 	-- legacy panel. Changing it rebuilds the screens in UserInterface.

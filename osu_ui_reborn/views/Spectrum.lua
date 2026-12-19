@@ -2,6 +2,7 @@ local View = require("gui.View")
 local Painter = require("gui.Painter")
 local SpriteBatch = require("gui.SpriteBatch")
 
+local PackageConfig = require("osu_ui_reborn.Config")
 local Resources = require("osu_ui_reborn.Resources")
 
 -- osu!stable's menu visualisation (MenuVisualisation.cs): one menu-vis sprite
@@ -18,9 +19,20 @@ local MAX_ALPHA = 0.4
 local CUTOFF = 0.1
 local FRAME_TIME = 1 / 60
 
+-- osu!lazer's LogoVisualisation samples a moving window of FFT bins.
+local BARS = 200
+local ROUNDS = 5
+local INTERVAL = 0.05
+local LENGTH = 600
+
 ---The spectrum ring around the logo, pulsing with the previewed music.
 ---@class osu_ui_reborn.views.Spectrum : gui.View
 ---@operator call: osu_ui_reborn.views.Spectrum
+---@field config osu_ui_reborn.Config
+---@field unsubscribe fun()
+---@field lazer boolean
+---@field elapsed number
+---@field bin_offset integer
 ---@field media rizu.api.Media
 ---@field color number[] MenuGlow colour from the skin.
 ---@field radius number Distance from the centre where the bars start, in local units.
@@ -32,23 +44,59 @@ local FRAME_TIME = 1 / 60
 ---@field dir_y number[]
 ---@field velocity_adjustment number
 ---@field origin_y number SpriteBatch origin offset in source pixels.
----@field bar_scale number 1 / sprite pixel ratio: batch scales are in source pixels.
+---@field bar_scale number Tangential scale in source pixels.
 local Spectrum = View + {}
 
 ---@param media rizu.api.Media
+---@param config osu_ui_reborn.Config
 ---@param radius number Where the bars start: the logo art's edge, so pass just under half its width.
-function Spectrum:new(media, radius)
+function Spectrum:new(media, config, radius)
 	View.new(self)
 	self.media = media
 	self.color = Resources.menu_glow
 	self.radius = radius
+	self.config = config
+	self:setSize(radius * 2, radius * 2)
+	self:setPivot(0.5, 0.5)
+end
+
+function Spectrum:load()
+	self:resetMode()
+	self.unsubscribe = self.config:subscribeString(PackageConfig.keys.spectrum_mode, function()
+		self:resetMode()
+	end)
+end
+
+function Spectrum:unload()
+	self.unsubscribe()
+end
+
+function Spectrum:resetMode()
+	local radius = self.radius
+	self.lazer = self.config:getString(PackageConfig.keys.spectrum_mode) == "lazer"
+	self.elapsed = 0
+	self.bin_offset = 0
 	self.values = {}
 	self.angles = {}
 	self.dir_x = {}
 	self.dir_y = {}
 	self.velocity_adjustment = 1
 
-	media:setSpectrumSize(FFT_SIZE)
+	self.media:setSpectrumSize(self.lazer and 512 or FFT_SIZE)
+	if self.lazer then
+		self.sprite = Resources.sprites.pixel
+		self.sprite_batch = SpriteBatch(self.sprite, BARS * ROUNDS)
+		self.sprite_batch:setColor(self.color[1], self.color[2], self.color[3], 0.1)
+		self.bar_scale = 2 * radius * math.sin(math.pi / BARS)
+		for i = 1, BARS do
+			local angle = (i - 1) * 2 * math.pi / BARS
+			self.angles[i] = angle
+			self.dir_x[i] = math.cos(angle)
+			self.dir_y[i] = math.sin(angle)
+			self.values[i] = 0
+		end
+		return
+	end
 	local sprite = Resources.sprites["menu-vis"]
 	self.sprite = sprite
 	local _, sprite_height = sprite:getDimensions()
@@ -57,9 +105,6 @@ function Spectrum:new(media, radius)
 	self.bar_scale = 1 / sprite.pixel_ratio
 	self.sprite_batch = SpriteBatch(sprite, SAMPLE_COUNT)
 
-	local size = radius * 2
-	self:setSize(size, size)
-	self:setPivot(0.5, 0.5)
 	for i = 0, SAMPLE_COUNT - 1 do
 		local angle = (math.pi * 2) * (0.4 + (i / SAMPLE_COUNT) * OVERSHOOT)
 		self.angles[i + 1] = angle
@@ -75,7 +120,43 @@ function Spectrum:new(media, radius)
 end
 
 ---@param dt number
+function Spectrum:updateLazer(dt)
+	self.elapsed = self.elapsed + dt
+	if self.elapsed >= INTERVAL then
+		self.elapsed = self.elapsed % INTERVAL
+		local data = self.media:getSpectrum()
+		if data then
+			-- The preview API has no kiai flag, so use lazer's normal gain.
+			for i = 1, BARS do
+				local bin = (i - 1 + self.bin_offset) % BARS + 1
+				self.values[i] = math.max(self.values[i], data[bin] * 0.5)
+			end
+		end
+		self.bin_offset = (self.bin_offset + 5) % BARS
+	end
+
+	local batch = self.sprite_batch
+	local radius = self.radius
+	batch:clear()
+	for i = 1, BARS do
+		local value = math.max(0, self.values[i] - dt * 2.4 * (self.values[i] + 0.03))
+		self.values[i] = value
+		if value >= 1 / LENGTH then
+			for j = 0, ROUNDS - 1 do
+				local k = (i - 1 + j * BARS / ROUNDS) % BARS + 1
+				batch:add(self.sprite, radius + self.dir_x[k] * radius, radius + self.dir_y[k] * radius,
+					self.angles[k], value * LENGTH, self.bar_scale, 0, 0.5)
+			end
+		end
+	end
+	batch:flush()
+end
+
+---@param dt number
 function Spectrum:update(dt)
+	if self.lazer then
+		return self:updateLazer(dt)
+	end
 	local data = self.media:getSpectrum()
 	local frame_ratio = dt / FRAME_TIME
 	self.velocity_adjustment = self.velocity_adjustment * 0.97 + 0.03

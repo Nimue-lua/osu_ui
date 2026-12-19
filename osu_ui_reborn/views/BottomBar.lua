@@ -53,7 +53,7 @@ function BottomBar:new(ui, callbacks)
 	self.logo = self:add(SelectLogo(callbacks.on_play, function() return ui:getBeat() end))
 	self.logo:setAlignment(1, 1):addPosition(logo_width / 2 - 64, logo_height / 2 - 49)
 	-- Child of the logo, so the ring rides its hover scale.
-	self.logo:add(Spectrum(self.api.media, logo_width * 0.47)):setAlignment(0.5, 0.5)
+	self.logo:add(Spectrum(self.api.media, ui.config, logo_width * 0.47)):setAlignment(0.5, 0.5)
 
 	-- Under the footer buttons: osu!stable draws the user card at depth 0.92,
 	-- the buttons at 0.95+, and the legacy plugin had the card at z=0.29 under

@@ -89,6 +89,7 @@ Options_Graphics_LetterboxPositionX=Horizontal position:
 Options_Graphics_LetterboxPositionY=Vertical position:
 Options_Graphics_EnableBlur=Enable blur
 Options_Graphics_BlurQuality=Blur quality
+Options_Graphics_Visualizer=Logo visualizer:
 Options_Graphics_UISkin=UI Skin:
 Options_Graphics_CopyScreenshot=Copy screenshots to clipboard
 

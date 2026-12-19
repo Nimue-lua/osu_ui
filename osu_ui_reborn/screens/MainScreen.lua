@@ -80,7 +80,7 @@ function MainScreen:new(ui)
 	end))
 	-- Child of the logo, so the ring rides its slide, parallax and pulse scale.
 	local logo_width = Resources.sprites.logo:getDimensions()
-	self.logo:add(Spectrum(self.ui.api.media, logo_width * 0.47)):setAlignment(0.5, 0.5)
+	self.logo:add(Spectrum(self.ui.api.media, ui.config, logo_width * 0.47)):setAlignment(0.5, 0.5)
 
 	-- The overlay stable draws over the menu: black bars, the player card
 	-- (song select's, at the top left), the general-information line next
