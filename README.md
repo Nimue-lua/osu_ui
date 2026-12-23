@@ -1,4 +1,4 @@
-# osu! UI for soundsphere
+# osu! UI for Rizu
 This is a UI theme for [Rizu](https://rizu.su/), created for people who like osu! UI, but want the features of Rizu.   
 Layout is 1:1 to the original osu!. Animations are also very similar.  
 Skinning is fully supported and [you can customize everything](https://github.com/Nimue-lua/osu_ui/blob/main/Skinning.md)! See screenshots below.  
