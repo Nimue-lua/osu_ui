@@ -13,10 +13,7 @@ You can do whatever you want with my assets, I don't care. I don't own the files
 # Showcase
 ![Main menu](resources/screenshots/main_menu.avif)
 ![Default song select](resources/screenshots/song_select.avif)
-![Song select with a skin](https://raw.githubusercontent.com/Thetan-ILW/screenshots/refs/heads/main/osu_ui/song_select_skin.webp)
 ![Result screen](resources/screenshots/result.avif)
-![Options](https://raw.githubusercontent.com/Thetan-ILW/screenshots/refs/heads/main/osu_ui/options.webp)
-![Inputs modal](https://raw.githubusercontent.com/Thetan-ILW/screenshots/refs/heads/main/osu_ui/inputs_modal.webp)
 # Support me
 JUST PLAY RIZU AND JOIN OUR [DISCORD](https://discord.gg/ubKMtTk) I DONT CARE ABOUT MONEY  
 THANK YOU
