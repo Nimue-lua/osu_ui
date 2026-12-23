@@ -291,7 +291,7 @@ function UserInterface:update(dt)
 end
 
 function UserInterface:draw()
-	love.graphics.clear(0.035, 0.01, 0.08, 1)
+	love.graphics.clear(0, 0, 0, 1)
 	RizuUserInterface.draw(self)
 end
 

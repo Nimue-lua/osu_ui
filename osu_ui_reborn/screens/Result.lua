@@ -74,7 +74,9 @@ function Result:new(ui)
 	self.enter_time = -math.huge
 	self.flash_delay = FLASH_DELAY
 
-	self.root:add(Background(ui.api.media)):anchorFill(0, 0, 0, 0)
+	local bg = self.root:add(Background(ui.api.media))
+	bg:setBrightness(0.65, true)
+	bg:anchorFill(0, 0, 0, 0)
 	self.dim = self.root:add(Rectangle({0, 0, 0, 0}))
 	self.dim:anchorFill(0, 0, 0, 0)
 

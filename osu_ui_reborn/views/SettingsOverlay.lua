@@ -37,7 +37,7 @@ local GROUP_SPACING = 24
 local ELEMENT_X = GROUP_X + GROUP_LABEL_X
 local ELEMENT_WIDTH = 388
 -- Each type's x from ELEMENT_X in the legacy panel.
-local ELEMENT_OFFSETS = {checkbox = 5}
+local ELEMENT_OFFSETS = {checkbox = 5, button = -5}
 -- The search line scrolls with the header until it docks at the top.
 local SEARCH_Y = 160
 local SEARCH_DOCKED_Y = 20
