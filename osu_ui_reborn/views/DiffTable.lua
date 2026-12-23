@@ -13,7 +13,6 @@ local FADE_TIME = 0.7
 ---@operator call: osu_ui_reborn.views.DiffTable
 ---@field difficulty number?
 ---@field difficulty_visual number
----@field difficulty_postfix string
 ---@field difficulty_color gui.Color
 ---@field first_pattern string
 ---@field second_pattern string?
@@ -26,7 +25,6 @@ local DiffTable = View + {}
 function DiffTable:new()
 	View.new(self)
 	self.difficulty_visual = 0
-	self.difficulty_postfix = ""
 	self.first_pattern = "NO PATTERNS"
 	self.second_pattern = nil
 	self.ln_percent = "0"
@@ -34,10 +32,9 @@ function DiffTable:new()
 	self.format_level = ""
 	self.age = FADE_TIME
 	self.difficulty_color = {1, 1, 1, 1}
-	self.difficulty_font = Resources.getFont(32)
-	self.big_font = Resources.getFont(20)
-	self.small_font = Resources.getFont(16)
-	self.postfix_font = Resources.getFont(11)
+	self.difficulty_font = Resources.getQuicksandBoldFont(32)
+	self.big_font = Resources.getQuicksandBoldFont(20)
+	self.small_font = Resources.getQuicksandBoldFont(16)
 	local _, height = Resources.sprites["menu-button-background"]:getDimensions()
 	self:setSize(WIDTH, height * 0.555)
 end
@@ -45,9 +42,10 @@ end
 ---@param cvf ui.formatters.ChartviewFormatter
 ---@param chart_patterns rizu.library.ChartPatterns?
 function DiffTable:bind(cvf, chart_patterns)
-	local difficulty = cvf:getDifficulty()
+	-- Always the Rizu difficulty, as osu_ui's panel always showed MSD; the
+	-- selected calculator is still shown in the chart info header.
+	local difficulty = cvf:getDifficulty("rizu_diff")
 	self.difficulty = tonumber(difficulty.value)
-	self.difficulty_postfix = difficulty.postfix
 	self.difficulty_color = difficulty.color
 
 	local patterns = chart_patterns and chart_patterns.patterns
@@ -91,10 +89,8 @@ function DiffTable:draw()
 	Painter.setColorTable(self.difficulty_color)
 	local value = self.difficulty and ("%.1f"):format(self.difficulty_visual) or "—"
 	local difficulty_font = self.difficulty_font
-	local postfix_font = self.postfix_font
-	local y = (height - difficulty_font:getHeight() - postfix_font:getHeight()) / 2
+	local y = (height - difficulty_font:getHeight()) / 2
 	difficulty_font:printf(value, WIDTH - 90, y, 90, "center")
-	postfix_font:printf(self.difficulty_postfix, WIDTH - 90, y + difficulty_font:getHeight(), 90, "center")
 
 	local pattern_width = WIDTH - 100
 	Painter.setColorRgb(1, 1, 1, alpha)

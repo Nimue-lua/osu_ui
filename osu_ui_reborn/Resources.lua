@@ -29,6 +29,7 @@ local SLOW_SPRITE_MS = 10
 ---@field images {[string]: love.Image}
 ---@field fonts {[string]: osu_ui_reborn.Font}
 ---@field icon_fonts {[string]: osu_ui_reborn.Font}
+---@field quicksand_fonts {[string]: osu_ui_reborn.Font}
 ---@field ui_scale number
 ---@field skin_path string Selected osu! skin folder, "" for the builtin skin.
 ---@field score_prefix string ScoreFont glyph prefix from the skin's skin.ini.
@@ -43,6 +44,7 @@ Resources.sprites = {}
 Resources.images = {}
 Resources.fonts = {}
 Resources.icon_fonts = {}
+Resources.quicksand_fonts = {}
 Resources.ui_scale = 1
 Resources.loaded = false
 Resources.mount_path = ""
@@ -384,6 +386,10 @@ local function releaseFonts()
 		font:release()
 	end
 	Resources.icon_fonts = {}
+	for _, font in pairs(Resources.quicksand_fonts) do
+		font:release()
+	end
+	Resources.quicksand_fonts = {}
 end
 
 ---@param ui_scale number
@@ -450,6 +456,25 @@ function Resources.getIconFont(size)
 		local main = love.graphics.newFont(tostring(fontsPath() .. "FontAwesome.ttf"), fontPixels(size), "normal", 1)
 		font = Font(main, Resources.ui_scale)
 		Resources.icon_fonts[key] = font
+	end
+	return font
+end
+
+---Quicksand Bold alone, for the song-select difficulty panel: the legacy
+---osu_ui drew every label there in it, unlike the Aller used everywhere else.
+---Noto Sans JP Bold covers glyphs Quicksand lacks, as in osu_ui.
+---@param size integer Logical font size
+---@return osu_ui_reborn.Font
+function Resources.getQuicksandBoldFont(size)
+	local key = tostring(size)
+	local font = Resources.quicksand_fonts[key]
+	if not font then
+		local fonts_path = fontsPath()
+		local pixels = fontPixels(size)
+		local main = love.graphics.newFont(tostring(fonts_path .. "Quicksand-Bold.ttf"), pixels, "normal", 1)
+		main:setFallbacks(love.graphics.newFont(tostring(fonts_path .. "NotoSansJP-Bold.ttf"), pixels, "normal", 1))
+		font = Font(main, Resources.ui_scale)
+		Resources.quicksand_fonts[key] = font
 	end
 	return font
 end
